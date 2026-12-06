@@ -1,12 +1,12 @@
 {% from 'icons.html' import icon %}
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Compare invoice fields with their source, resolve discrepancies, and record a review."><title>{% block title %}Invoice review{% endblock %} | Folio</title><link rel="stylesheet" href="{{ url_for('static',filename='desk.css') }}"><link rel="icon" type="image/svg+xml" href="{{ url_for('static',filename='folio.svg') }}"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Compare invoice fields with their source, resolve discrepancies, and record a review."><title>{% block title %}Invoice review{% endblock %} | SmartDocs</title><link rel="stylesheet" href="{{ url_for('static',filename='desk.css') }}"><link rel="icon" type="image/svg+xml" href="{{ url_for('static',filename='smartdocs.svg') }}"></head>
 <body>
 {% include 'symbols.html' %}
 <a class="skip" href="#main">Skip to invoice workspace</a>
 <div class="shell">
 <aside class="rail" aria-label="Accounts workspace">
-  <a href="/" class="brand" aria-label="Folio home"><img src="/static/folio.svg" alt="" width="36" height="36">Folio</a>
+  <a href="/" class="brand" aria-label="SmartDocs home"><img src="/static/smartdocs.svg" alt="" width="30" height="30">SmartDocs</a>
   <button class="upload-action" type="button" data-dialog="upload-dialog">{{ icon('plus',17) }}Upload invoice</button>
   <nav aria-label="Workspace">
     <a href="/" {% if section=='desk' %}aria-current="page"{% endif %}>{{ icon('desk',17) }}Review desk</a>

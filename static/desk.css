@@ -44,7 +44,7 @@ code { font-family: var(--mono) }
 .skip:focus { transform: none }
 .shell { display: grid; grid-template-columns: 203px minmax(0, 1fr); min-height: 100dvh }
 .rail { position: sticky; top: 0; height: 100dvh; overflow: auto; background: var(--top); color: var(--rail-text); display: flex; flex-direction: column; padding: 29px 16px 23px }
-.brand { display: flex; gap: 8px; align-items: center; width: fit-content; margin: 0 4px 34px; font-size: 2rem; line-height: 1; font-weight: 700; letter-spacing: -.065em }
+.brand { display: flex; gap: 8px; align-items: center; width: fit-content; margin: 0 4px 34px; font-size: 1.6rem; line-height: 1; font-weight: 700; letter-spacing: -.065em }
 .upload-action, .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 3px; font-size: .88rem; font-weight: 600; line-height: 1.3; padding: 10px 13px }
 .upload-action { background: var(--apricot); border: 0; color: var(--top); margin-bottom: 23px; min-height: 39px }
 .upload-action:hover { filter: brightness(1.06) }

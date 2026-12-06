@@ -23,7 +23,10 @@ def identity(data):
 def create_app(database=None):
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024 + 65536
-    dbpath = Path(database or os.environ.get("FOLIO_DATABASE", ROOT / "instance" / "folio.sqlite3"))
+    # Existing installations keep their register when they update.
+    legacy_db = ROOT / "instance" / "folio.sqlite3"
+    default_db = legacy_db if legacy_db.is_file() else ROOT / "instance" / "smartdocs.sqlite3"
+    dbpath = Path(database or os.getenv("SMARTDOCS_DATABASE") or os.getenv("FOLIO_DATABASE") or default_db)
     dbpath.parent.mkdir(parents=True, exist_ok=True)
 
     def db():

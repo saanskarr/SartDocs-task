@@ -13,9 +13,9 @@ function notify(message) {
   notice.hidden = false;
   setTimeout(() => { notice.hidden = true; }, 8000);
 }
-if (sessionStorage.getItem("folio-message")) {
-  notify(sessionStorage.getItem("folio-message"));
-  sessionStorage.removeItem("folio-message");
+if (sessionStorage.getItem("smartdocs-message")) {
+  notify(sessionStorage.getItem("smartdocs-message"));
+  sessionStorage.removeItem("smartdocs-message");
 }
 
 const fileInput = $("#upload-file");
@@ -47,7 +47,7 @@ $("#upload-form").addEventListener("submit", async event => {
     const response = await fetch("/upload", {method:"POST", body:new FormData(event.target)});
     const result = await response.json();
     if (!response.ok) throw Error(result.error);
-    if (result.existing) sessionStorage.setItem("folio-message", "This file is already in the register. Opened the existing invoice.");
+    if (result.existing) sessionStorage.setItem("smartdocs-message", "This file is already in the register. Opened the existing invoice.");
     location.assign(result.url);
   } catch (error) {
     message.textContent = error.message || "Upload failed. Please try again.";
@@ -118,7 +118,7 @@ function setupDesk(invoice) {
       });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || "Could not save this review.");
-      sessionStorage.setItem("folio-message", action === "approve" ? "Invoice approved." : "Changes saved and checks rerun.");
+      sessionStorage.setItem("smartdocs-message", action === "approve" ? "Invoice approved." : "Changes saved and checks rerun.");
       if (location.pathname === result.url) {
         history.replaceState(null, "", result.url + hash);
         location.reload();
