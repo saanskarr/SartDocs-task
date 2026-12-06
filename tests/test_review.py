@@ -55,6 +55,17 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(self.upload("elm-office.pdf")["review_status"], "Approved")
         self.assertNotIn("Needs human review", self.client.get("/register").get_data(as_text=True))
 
+    def test_latest_invoices_only_lists_approved_records(self):
+        elm = self.upload("elm-office.pdf")
+        self.assertNotIn("Latest invoices", self.client.get("/register").get_data(as_text=True))
+        self.assertEqual(self.change(elm, "approve", checked_source=True).status_code, 200)
+        self.upload("northline-0418.pdf")
+        for path in ("/", "/register"):
+            page = self.client.get(path).get_data(as_text=True)
+            sidebar = page.split('<section class="recent">', 1)[1].split("</section>", 1)[0]
+            self.assertIn("ELM-118", sidebar)
+            self.assertNotIn("NS-2026-0418", sidebar)
+
     def test_ambiguous_date_and_two_clerks(self):
         row = self.upload("northline-0418.pdf")
         self.assertEqual(set(row["issues"]), {"issued"})

@@ -186,7 +186,7 @@ def create_app(database=None):
 
     @app.context_processor
     def latest_invoices():
-        rows = db().execute("SELECT id, name, data FROM invoices ORDER BY id DESC LIMIT 5")
+        rows = db().execute("SELECT id, name, data FROM invoices WHERE approved=1 ORDER BY id DESC LIMIT 5")
         recent = []
         for row in rows:
             data = json.loads(row["data"])
