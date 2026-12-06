@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% set labels={'vendor':'Vendor','number':'Invoice number','issued':'Invoice date','due':'Due date','currency':'Currency','subtotal':'Subtotal','tax':'Tax','total':'Invoice total'} %}
+{% set labels={'vendor':'Vendor','number':'Invoice number','issued':'Invoice date','due':'Due date','currency':'Currency','subtotal':'Subtotal','discount':'Discount','tax':'Tax','total':'Invoice total'} %}
 {% block heading %}
 <header class="record-head">
   <div><div class="record-ref"><a href="/register">Invoice register</a><span>/</span><code>{{ invoice.data.number or ('Record #' ~ invoice.id) }}</code></div>
@@ -41,7 +41,7 @@
     {% macro field(k) %}
       <div class="field-row {% if k in invoice.issues %}flagged{% endif %} {% if k=='total' %}total-row{% endif %}">
         <button type="button" class="field" data-field="{{ k }}" aria-expanded="false" aria-controls="field-editor" {% if k in invoice.issues %}aria-describedby="issue-{{ k }}"{% endif %}>
-          <span>{{ labels[k] }}</span><b>{{ invoice.data[k]|money(invoice.data.currency) if k in ('subtotal','tax','total') else invoice.data.currency|currency_label if k == 'currency' else invoice.data[k] or 'Missing' }}</b>{{ icon('next',14) }}
+          <span>{{ labels[k] }}</span><b>{{ 'None' if k=='discount' and not invoice.data.get(k) else invoice.data[k]|money(invoice.data.currency) if k in ('subtotal','discount','tax','total') else invoice.data.currency|currency_label if k == 'currency' else invoice.data[k] or 'Missing' }}</b>{{ icon('next',14) }}
         </button>
         {% if k in invoice.issues %}<p class="issue" id="issue-{{ k }}">{{ icon('flag',13) }}{{ invoice.issues[k] }}</p>{% endif %}
       </div>
@@ -49,7 +49,7 @@
     <div id="pane-fields" class="pane">
       {% for k in ('vendor','number','issued','due','currency') %}{{ field(k) }}{% endfor %}
       <h3 class="amount-heading">Amounts</h3>
-      {% for k in ('subtotal','tax','total') %}{{ field(k) }}{% endfor %}
+      {% for k in ('subtotal','discount','tax','total') %}{{ field(k) }}{% endfor %}
       <details class="bank-details">
         <summary>Bank details <small>(optional)</small></summary>
         {% if invoice.approved and not bank %}<p>No details entered.</p>

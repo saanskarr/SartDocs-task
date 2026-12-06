@@ -37,6 +37,7 @@ def string_fields(keys):
 
 
 SCHEMA = string_fields(FIELDS)
+SCHEMA["properties"]["discount"] = {"type": "STRING"}
 SCHEMA["properties"]["items"] = {"type": "ARRAY", "items": string_fields(ITEM_FIELDS)}
 SCHEMA["properties"]["evidence"] = string_fields(FIELDS)
 SCHEMA["required"].extend(("items", "evidence"))
@@ -49,7 +50,7 @@ and quote the printed currency name, code or amount with its symbol in evidence.
 For example, ₹, INR or "Indian rupees" means INR; € or "euros" means EUR.
 If the payable currency is unclear (such as "$" or "Rs." alone), leave currency empty.
 For monetary values use plain decimal strings with two places, and for quantity use a decimal string.
-Copy printed totals even when incorrect. Do not infer missing dates, taxes, prices or totals.
+If a discount is deducted from the printed subtotal, return its printed monetary amount as a positive decimal in discount. Otherwise omit discount. Copy printed totals even when incorrect. Do not infer missing dates, taxes, prices or totals.
 Use an empty string for missing values. For items combine wrapped descriptions with their own row;
 exclude summary rows. For each header field put a short verbatim supporting excerpt in evidence,
 or an empty string if absent."""
@@ -68,6 +69,8 @@ def parse_result(reply):
         raw = json.loads("".join(part.get("text", "") for part in candidate["content"]["parts"]
                                  if not part.get("thought")))
         data = strings(raw, FIELDS)
+        if raw.get("discount"):
+            data.update(strings(raw, ("discount",)))
         evidence = strings(raw["evidence"], FIELDS)
         data["currency"] = data["currency"].upper()
         if not evidence["currency"]:

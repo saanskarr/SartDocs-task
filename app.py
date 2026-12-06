@@ -13,7 +13,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 import gemini
-from extraction import DocumentError, FIELDS, ITEM_FIELDS, extract, issues, read_document
+from extraction import DocumentError, FIELDS, ITEM_FIELDS, extract, issues, read_document, parse_date, clean_money, AMOUNT
 
 ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT / "samples" / "northline-0418.pdf"
@@ -115,7 +115,7 @@ def create_app(database=None):
                 if scans:
                     text, pages, scans = read_document(raw, use_ocr=True)
         if extractor == "local":
-            data, evidence = extract(text)
+            data, evidence = extract(text, raw, scans)
         with db() as conn:
             conn.execute("BEGIN IMMEDIATE")
             found = existing()
@@ -132,9 +132,9 @@ def create_app(database=None):
                 previous = json.loads(found["extracted"])
                 saved = json.loads(found["data"])
                 merged = {}
-                for key in (*FIELDS, "items"):
-                    keep_saved = saved[key] and (saved[key] != previous[key] or not data[key])
-                    merged[key] = saved[key] if keep_saved else data[key]
+                for key in set(data) | set(saved):
+                    keep_saved = saved.get(key) and (saved[key] != previous.get(key) or not data.get(key))
+                    merged[key] = saved[key] if keep_saved else data.get(key, "")
                 conn.execute("""UPDATE invoices SET extracted=?,data=?,evidence=?,extractor=?,local_fallback=0,vendor_key=?,
                              number_key=?,version=version+1 WHERE id=?""",
                              (json.dumps(data), json.dumps(merged), json.dumps(evidence), extractor, *identity(merged), found["id"]))
@@ -321,8 +321,19 @@ def create_app(database=None):
                 if (not valid(data, FIELDS) or not isinstance(data.get("items"), list) or len(data["items"]) > 300
                         or not all(valid(item, ITEM_FIELDS) for item in data["items"])):
                     return jsonify(error="Check the fields and line items before saving."), 400
-                data = {**{k: data[k].strip() for k in FIELDS},
+                if "discount" in data and not valid(data, ("discount",)):
+                    return jsonify(error="Check the discount before saving."), 400
+                keys = (*FIELDS, "discount") if data.get("discount") else FIELDS
+                data = {**{k: data[k].strip() for k in keys},
                         "items": [{k: r[k].strip() for k in ITEM_FIELDS} for r in data["items"]]}
+                for key in ("issued", "due"):
+                    data[key] = parse_date(data[key])
+                for key in ("subtotal", "tax", "total", "discount"):
+                    value = data.get(key, "")
+                    if key == "discount":
+                        value = value.lstrip("-")
+                    if re.fullmatch(AMOUNT, value) and ("," not in value or re.fullmatch(r"[£$€₹]?\s*\d{1,3}(?:,\d{3})+\.\d{2}", value)):
+                        data[key] = clean_money(value)
                 conn.execute("UPDATE invoices SET data=?,vendor_key=?,number_key=?,version=version+1 WHERE id=?",
                              (json.dumps(data), *identity(data), invoice_id))
             else:
@@ -332,7 +343,7 @@ def create_app(database=None):
                 if checks or payload.get("checked_source") is not True:
                     return jsonify(error="Resolve the flags and confirm the source before approving."), 422
                 conn.execute("UPDATE invoices SET approved=1,version=version+1 WHERE id=?", (invoice_id,))
-        return jsonify(url=url_for("desk", invoice_id=invoice_id))
+        return jsonify(url=url_for("desk", invoice_id=invoice_id), issues=review(row, data) if action == "save" else {})
 
     return app
 

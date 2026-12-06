@@ -116,7 +116,37 @@ def parse_date(raw):
     return raw
 
 
-def extract(text):
+def extract(text, raw=None, scanned=()):
+    # Some PDFs draw labels and values as separate blocks, then interleave columns
+    # when sorted for display. Keep the original block order for header fields.
+    headers = []
+    if raw and raw.startswith(b"%PDF-"):
+        with pymupdf.open(stream=raw, filetype="pdf") as doc:
+            for page in doc:
+                if page.number + 1 in scanned:
+                    continue
+                parts = [line.strip() for line in page.get_text("text").splitlines() if line.strip()]
+                for i, line in enumerate(parts):
+                    if re.match(r"^invoice (?:no\.|number)\s*:", line, re.I):
+                        headers.append(line)
+                    if i + 1 == len(parts):
+                        continue
+                    value = parts[i + 1]
+                    label = line.casefold()
+                    if label == "remit to" and re.search(r"\b(?:Ltd\.?|LLC|Inc\.?|Limited)$", value, re.I):
+                        headers.append("Supplier: " + value)
+                    elif label in ("invoice date", "payment due") and re.search(r"\d", value):
+                        headers.append(line + ": " + value)
+                    elif label in ("services subtotal", "amount due") and re.fullmatch(AMOUNT, value):
+                        headers.append(("Subtotal" if "subtotal" in label else "Amount due") + ": " + value)
+                    elif "discount" in label and re.fullmatch("-?" + AMOUNT, value):
+                        headers.append("Discount: " + value.lstrip("-"))
+                    elif label.startswith("tax ("):
+                        for amount in parts[i+1:i+3]:
+                            if re.fullmatch(AMOUNT, amount):
+                                headers.append("Tax: " + amount)
+                                break
+    text = "\n".join(headers + [text])
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     # PDF text layers and OCR can join a billing address to the date column.
     lines = [re.sub(r"^.+?\s+(?=(?:invoice date|due date|date of issue)\s*:)", "", line, flags=re.I)
@@ -129,6 +159,7 @@ def extract(text):
         "issued": r"(?:invoice date|issued(?: on)?|date of issue|issue date|date)",
         "due": r"(?:due date|payment due|due(?: on)?)",
         "subtotal": r"(?:sub\s*-?\s*total|net total)",
+        "discount": r"(?:discount|invoice discount)",
         "tax": r"(?:VAT|tax|sales tax)(?:\s*\(?\d+(?:\.\d+)?%\)?)?",
         "total": r"(?:grand total|invoice total|total due|amount due|total(?: amount)?)",
     }
@@ -139,7 +170,9 @@ def extract(text):
             if not match:
                 continue
             value = match.group(1).strip()
-            if key in ("subtotal", "tax", "total"):
+            if key == "discount":
+                value = value.lstrip("-")
+            if key in ("subtotal", "tax", "total", "discount"):
                 if not re.fullmatch(AMOUNT, value):
                     continue
                 value = clean_money(value)
@@ -198,8 +231,11 @@ def issues(data):
         amounts[key] = numeric(data[key])
         if amounts[key] is None or amounts[key].as_tuple().exponent < -2:
             errors[key] = f"Enter a non-negative {key} with up to two decimal places."
-    if all(v is not None for v in amounts.values()) and amounts["subtotal"] + amounts["tax"] != amounts["total"]:
-        errors["total"] = "Subtotal plus tax does not equal the invoice total."
+    discount = numeric(data.get("discount") or "0")
+    if discount is None or discount.as_tuple().exponent < -2:
+        errors["discount"] = "Enter the printed discount as a positive amount."
+    elif all(v is not None for v in amounts.values()) and amounts["subtotal"] - discount + amounts["tax"] != amounts["total"]:
+        errors["total"] = "Subtotal less discount plus tax must equal the invoice total. Check for a printed discount."
     if not data["items"]:
         errors["items"] = "No line items found. Add the rows shown on the source."
     line_sum = Decimal(0)

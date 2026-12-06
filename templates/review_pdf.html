@@ -12,6 +12,6 @@ Currency: {{ invoice.data.currency or 'Missing' }}<br>Extractor: {{ invoice.extr
 {% if invoice.issues %}<h2>Open checks</h2><ul>{% for issue in invoice.issues.values() %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
 <h2>Line items</h2><table><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr>
 {% for item in invoice.data['items'] %}<tr><td>{{ item.description }}</td><td>{{ item.quantity }}</td><td>{{ item.rate|money(invoice.data.currency) }}</td><td>{{ item.amount|money(invoice.data.currency) }}</td></tr>{% endfor %}</table>
-<h2>Amounts</h2><p>Subtotal: {{ invoice.data.subtotal|money(invoice.data.currency) }}<br>Tax: {{ invoice.data.tax|money(invoice.data.currency) }}</p>
+<h2>Amounts</h2><p>Subtotal: {{ invoice.data.subtotal|money(invoice.data.currency) }}{% if invoice.data.discount %}<br>Discount: {{ invoice.data.discount|money(invoice.data.currency) }}{% endif %}<br>Tax: {{ invoice.data.tax|money(invoice.data.currency) }}</p>
 <p><b>Invoice total: {{ invoice.data.total|money(invoice.data.currency) }}</b></p>
 </body></html>

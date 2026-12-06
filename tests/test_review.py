@@ -101,6 +101,17 @@ class ReviewTest(unittest.TestCase):
         locked = self.client.get(url + "/export").json
         self.assertEqual(self.change(locked, "bank-details", bank={}).status_code, 409)
 
+    def test_saved_total_reconciles_after_printed_discount(self):
+        row = self.upload("elm-office.pdf")
+        data = dict(row["data"], total="£706.00", issued="Jun 4, 2026")
+        result = self.change(row, "save", data=data)
+        self.assertIn("total", result.json["issues"])
+        saved = self.upload("elm-office.pdf")
+        self.assertEqual(saved["data"]["issued"], "2026-06-04")
+        data["discount"] = "-£50.00"
+        self.assertEqual(self.change(saved, "save", data=data).json["issues"], {})
+        self.assertEqual(self.upload("elm-office.pdf")["data"]["discount"], "50.00")
+
     def test_reprints_and_retries(self):
         first = self.upload("elm-office.pdf")
         retry = self.send("renamed.pdf", (SAMPLES/"elm-office.pdf").read_bytes()).json

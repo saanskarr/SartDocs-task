@@ -118,7 +118,12 @@ function setupDesk(invoice) {
       });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || "Could not save this review.");
-      sessionStorage.setItem("smartdocs-message", action === "approve" ? "Invoice approved." : "Changes saved and checks rerun.");
+      let message = action === "approve" ? "Invoice approved." : "Changes saved.";
+      if (action === "save") {
+        const remaining = form.id === "field-form" ? result.issues[field] : result.issues.items;
+        if (remaining) message = "Saved. " + remaining;
+      }
+      sessionStorage.setItem("smartdocs-message", message);
       if (location.pathname === result.url) {
         history.replaceState(null, "", result.url + hash);
         location.reload();
@@ -151,7 +156,7 @@ function setupDesk(invoice) {
       if (wasOpen) return;
       field = button.dataset.field;
       $("#field-title").textContent = labels[field];
-      $("#field-value").value = invoice.data[field];
+      $("#field-value").value = invoice.data[field] || "";
       $("#field-source").textContent = invoice.evidence[field] || "No matching text found. Check the source page.";
       button.closest(".field-row").after(editor);
       button.setAttribute("aria-expanded", "true");
