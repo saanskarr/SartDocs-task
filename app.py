@@ -102,6 +102,16 @@ def create_app(database=None):
                     pages=pages, text=row["text"], sample=bool(row["sample"]), approved=bool(row["approved"]),
                     issues=review(row, data), version=row["version"])
 
+    @app.context_processor
+    def latest_invoices():
+        rows = db().execute("SELECT id, name, data FROM invoices ORDER BY id DESC LIMIT 5")
+        recent = []
+        for row in rows:
+            data = json.loads(row["data"])
+            recent.append({"id": row["id"], "vendor": data["vendor"] or row["name"],
+                           "number": data["number"] or f"Record #{row['id']}"})
+        return {"latest": recent}
+
     @app.after_request
     def response_headers(response):
         response.headers["Cache-Control"] = "no-store"

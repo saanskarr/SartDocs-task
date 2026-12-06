@@ -3,18 +3,32 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Compare invoice fields with their source, resolve discrepancies, and record a review."><title>{% block title %}Invoice review{% endblock %} | Folio</title><link rel="stylesheet" href="{{ url_for('static',filename='desk.css') }}"><link rel="icon" type="image/svg+xml" href="{{ url_for('static',filename='folio.svg') }}"></head>
 <body>
 {% include 'symbols.html' %}
-<header class="top"><div class="top-inner"><a href="/" class="brand" aria-label="Folio review desk"><img src="/static/folio.svg" alt="" width="33" height="33">Folio</a><i class="nav-divider"></i>
-<nav aria-label="Workspace"><a href="/" {% if section=='desk' %}aria-current="page"{% endif %}>{{ icon('desk',16) }}Review desk</a><a href="/register" {% if section=='register' %}aria-current="page"{% endif %}>{{ icon('register',16) }}Invoice register</a></nav><span class="team">{{ icon('building',17) }}Accounts workspace</span></div></header>
-<main><div class="crumb"><span>Workspace</span>{{ icon('next',13) }}{% block crumb %}Review desk{% endblock %}</div>
-<div class="heading"><div><h1>{% block heading %}Invoice review{% endblock %}</h1><p>{% block intro %}Check extracted details against the original invoice before approval.{% endblock %}</p></div>
-<button class="primary" type="button" data-dialog="upload-dialog">{{ icon('upload') }}Upload invoice</button></div>
+<a class="skip" href="#main">Skip to invoice workspace</a>
+<div class="shell">
+<aside class="rail" aria-label="Accounts workspace">
+  <a href="/" class="brand" aria-label="Folio home"><img src="/static/folio.svg" alt="" width="36" height="36">Folio</a>
+  <button class="upload-action" type="button" data-dialog="upload-dialog">{{ icon('plus',17) }}Upload invoice</button>
+  <nav aria-label="Workspace">
+    <a href="/" {% if section=='desk' %}aria-current="page"{% endif %}>{{ icon('desk',17) }}Review desk</a>
+    <a href="/register" {% if section=='register' %}aria-current="page"{% endif %}>{{ icon('register',17) }}Invoice register</a>
+  </nav>
+  {% if latest %}
+  <section class="recent"><h2>Latest invoices</h2>
+    {% for entry in latest %}<a href="{{ url_for('desk', invoice_id=entry.id) }}" {% if invoice is defined and invoice.id==entry.id %}aria-current="true"{% endif %}>
+      <strong>{{ entry.vendor }}</strong><small>{{ entry.number }}</small>
+    </a>{% endfor %}
+  </section>
+  {% endif %}
+  <div class="rail-bottom"><button class="plain" type="button" data-dialog="guide-dialog">{{ icon('help',16) }}Review guide</button><span>{{ icon('shield',16) }}Local workspace</span></div>
+</aside>
+<main id="main">
+{% block heading %}{% endblock %}
 {% block body %}{% endblock %}
-<footer><span>{{ icon('shield',15) }}Processed locally</span><button type="button" class="plain" data-dialog="guide-dialog">{{ icon('help',15) }}Review guide</button></footer>
-</main>
+</main></div>
 <dialog id="upload-dialog"><form id="upload-form"><div class="dialog-title"><h2>Upload invoice</h2><button type="button" class="icon-button close" aria-label="Close">{{ icon('close') }}</button></div>
 <p>Choose one invoice to open it in the review desk.</p>
 <label class="drop" id="drop">{{ icon('upload',30) }}<strong id="file-label">Choose a file or drop it here</strong><span>PDF, JPG or PNG, up to 10 MB</span><input name="invoice" id="upload-file" type="file" accept=".pdf,.png,.jpg,.jpeg" required></label>
 <p role="status" class="message" id="upload-message"></p><div class="dialog-actions"><button class="secondary close" type="button">Cancel</button><button type="submit" class="primary" id="read-file">Read invoice</button></div></form></dialog>
-<dialog id="guide-dialog"><div class="dialog-title"><h2>Review guide</h2><button class="icon-button close" aria-label="Close">{{ icon('close') }}</button></div><ol class="guide"><li>Compare each field and line item with the source page. A check means the field passed the available format or arithmetic checks.</li><li>Open a field to inspect its source text or correct it. Ask the supplier about missing or ambiguous details.</li><li>Resolve any duplicate or arithmetic flags before approving. Approval records your review locally. It does not issue a payment.</li></ol></dialog>
+<dialog id="guide-dialog"><div class="dialog-title"><h2>Review guide</h2><button class="icon-button close" aria-label="Close">{{ icon('close') }}</button></div><ol class="guide"><li>Compare each field and line item with the source page. Flagged values carry a note explaining the check that failed.</li><li>Open a field to inspect its source text or correct it. Ask the supplier about missing or ambiguous details.</li><li>Resolve any duplicate or arithmetic flags before approving. Approval records your review locally. It does not issue a payment.</li></ol></dialog>
 <div id="notice" role="status" hidden></div>
 <script src="/static/desk.js" defer></script></body></html>

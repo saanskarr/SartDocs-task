@@ -1,21 +1,47 @@
 {% extends 'base.html' %}
 {% set labels={'vendor':'Vendor','number':'Invoice number','issued':'Invoice date','due':'Due date','currency':'Currency','subtotal':'Subtotal','tax':'Tax','total':'Invoice total'} %}
+{% block heading %}
+<header class="record-head">
+  <div><div class="record-ref"><a href="/register">Invoice register</a><span>/</span><code>{{ invoice.data.number or ('Record #' ~ invoice.id) }}</code></div>
+  <h1>{{ invoice.data.vendor or 'Unknown supplier' }}</h1></div>
+  <div class="head-total"><span>Invoice total</span><strong><small>{{ invoice.data.currency }}</small> {{ invoice.data.total or 'Missing' }}</strong></div>
+</header>
+{% endblock %}
 {% block body %}
 <div class="workbench">
-<section class="panel source"><div class="panel-head"><div class="panel-title">{{ icon('file',20) }}<h2>Source document</h2></div>{% if invoice.sample %}<span class="sample-tag">Sample invoice</span>{% endif %}</div>
-<div class="filebar">{{ icon('file',16) }}<strong>{{ invoice.name }}</strong><span>{{ invoice.pages }} page{{ 's' if invoice.pages!=1 }}</span></div>
-<div class="canvas" id="canvas"><img id="source-page" src="/invoice/{{ invoice.id }}/page/1" alt="Original invoice, page 1"></div>
+<section class="source" aria-label="Source document">
+  <div class="filebar"><div>{{ icon('file',16) }}<strong>{{ invoice.name }}</strong></div>{% if invoice.sample %}<span>Sample invoice</span>{% endif %}</div>
+  <div class="canvas" id="canvas"><img id="source-page" src="/invoice/{{ invoice.id }}/page/1" alt="Original invoice, page 1"></div>
 <div class="viewer-controls"><div>{% if invoice.pages>1 %}<button class="icon-button" id="prev" aria-label="Previous page">{{ icon('prev',16) }}</button>{% endif %}<span id="page-count">Page 1 of {{ invoice.pages }}</span>{% if invoice.pages>1 %}<button class="icon-button" id="next" aria-label="Next page">{{ icon('next',16) }}</button>{% endif %}</div><div><button class="icon-button" id="zoom-out" aria-label="Zoom out">{{ icon('minus',16) }}</button><span id="zoom">100%</span><button class="icon-button" id="zoom-in" aria-label="Zoom in">{{ icon('plus',16) }}</button><i></i><button class="icon-button" id="expand" aria-label="Expand document">{{ icon('expand',16) }}</button></div></div>
 </section>
-<section class="panel details"><div class="panel-head"><div class="panel-title">{{ icon('scan',20) }}<h2>Extracted data</h2></div>
-<span class="status {{ 'warn' if invoice.issues else 'ok' }}">{{ icon('flag' if invoice.issues else 'checked',14) }}{{ 'Approved' if invoice.approved else ('Needs review' if invoice.issues else 'Checks passed') }}</span></div>
-<div class="tabs" aria-label="Extracted details"><button class="tab active" data-pane="fields">Fields</button><button class="tab" data-pane="items">Line items <span>{{ invoice.data['items']|length }}</span></button><button class="tab" data-pane="text">Source text</button></div>
-<div class="detail-body">
-{% if invoice.issues %}<div class="callout">{{ icon('alert',19) }}<div><strong>{{ invoice.issues|length }} {{ 'check needs' if invoice.issues|length==1 else 'checks need' }} attention</strong><p>{% if 'duplicate' in invoice.issues %}{{ invoice.issues.duplicate }}{% elif 'issued' in invoice.issues and invoice.data.issued %}Confirm the invoice date against the source.{% else %}Review the flagged values before approval.{% endif %}</p></div></div>{% else %}<div class="callout success">{{ icon('checked',19) }}<div><strong>{{ 'Review approved' if invoice.approved else 'Automated checks passed' }}</strong><p>{{ 'The reviewed values are available to export.' if invoice.approved else 'Compare the values with the source before approval.' }}</p></div></div>{% endif %}
-{% if invoice.scanned %}<p class="ocr">{{ icon('scan',15) }}OCR used on page {{ invoice.scanned|join(', ') }}. Check characters against the scan.</p>{% endif %}
-{% macro field(k) %}<button type="button" data-field="{{ k }}" class="field {% if k in invoice.issues %}flagged{% endif %}" aria-label="{{ labels[k] }}, {{ invoice.data[k] or 'missing' }}. View field"><span>{{ labels[k] }}</span><b>{{ invoice.data[k] or 'Missing' }}</b><em title="{{ 'Needs review' if k in invoice.issues else 'Check passed' }}">{{ icon('alert' if k in invoice.issues else 'checked',15) }}</em></button>{% endmacro %}
-<div id="pane-fields" class="pane"><div class="group-title"><h3>Invoice details</h3><span>{{ icon('edit',13) }}Select a field</span></div>{% for k in ('vendor','number','issued','due','currency') %}{{ field(k) }}{% endfor %}
-<div class="group-title money"><h3>Amounts</h3><span>{{ invoice.data.currency }}</span></div>{% for k in ('subtotal','tax','total') %}{{ field(k) }}{% endfor %}</div>
+<section class="details" aria-label="Extracted invoice data">
+  <div class="review-head"><h2>Review sheet</h2>
+    <span class="status {{ 'warn' if invoice.issues else 'ok' }}">
+      {{ icon('flag' if invoice.issues else 'checked',14) }}
+      {{ 'Approved' if invoice.approved else ((invoice.issues|length ~ (' open check' if invoice.issues|length == 1 else ' open checks')) if invoice.issues else 'Checks passed') }}
+    </span>
+  </div>
+  <div class="tabs" aria-label="Extracted details">
+    <button class="tab active" data-pane="fields">Fields</button>
+    <button class="tab" data-pane="items">Line items ({{ invoice.data['items']|length }}){% if 'items' in invoice.issues %} {{ icon('flag',13) }}{% endif %}</button>
+    <button class="tab" data-pane="text">Source text</button>
+  </div>
+  <div class="detail-body">
+    {% if invoice.issues.duplicate %}<p class="exception">{{ icon('flag',15) }}{{ invoice.issues.duplicate }}</p>{% endif %}
+    {% if invoice.scanned %}<p class="ocr">OCR on page {{ invoice.scanned|join(', ') }}. Check characters against the scan.</p>{% endif %}
+    {% macro field(k) %}
+      <div class="field-row {% if k in invoice.issues %}flagged{% endif %} {% if k=='total' %}total-row{% endif %}">
+        <button type="button" class="field" data-field="{{ k }}" aria-expanded="false" aria-controls="field-editor" {% if k in invoice.issues %}aria-describedby="issue-{{ k }}"{% endif %}>
+          <span>{{ labels[k] }}</span><b>{{ invoice.data[k] or 'Missing' }}</b>{{ icon('next',14) }}
+        </button>
+        {% if k in invoice.issues %}<p class="issue" id="issue-{{ k }}">{{ icon('flag',13) }}{{ invoice.issues[k] }}</p>{% endif %}
+      </div>
+    {% endmacro %}
+    <div id="pane-fields" class="pane">
+      {% for k in ('vendor','number','issued','due','currency') %}{{ field(k) }}{% endfor %}
+      <h3 class="amount-heading">Amounts</h3>
+      {% for k in ('subtotal','tax','total') %}{{ field(k) }}{% endfor %}
+    </div>
 <div id="pane-items" class="pane" hidden><div class="group-title"><h3>Line items</h3>{% if not invoice.approved %}<button class="plain" id="edit-items">{{ icon('edit',14) }}Edit items</button>{% endif %}</div>
 {% if invoice.issues['items'] %}<p class="error">{{ invoice.issues['items'] }}</p>{% endif %}
 <div class="table-scroll"><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>{% for row in invoice.data['items'] %}<tr><td>{{ row.description }}</td><td>{{ row.quantity }}</td><td>{{ row.rate }}</td><td>{{ row.amount }}</td></tr>{% endfor %}</tbody></table></div></div>
@@ -23,7 +49,13 @@
 </div><div class="panel-actions"><a class="secondary" href="/invoice/{{ invoice.id }}/export">{{ icon('download',16) }}Export JSON</a>
 <button class="primary" data-dialog="approve-dialog" {% if invoice.issues or invoice.approved %}disabled{% endif %}>{{ icon('check',16) }}{{ 'Approved' if invoice.approved else 'Approve invoice' }}</button></div></section>
 </div>
-<dialog id="field-dialog"><form id="field-form"><div class="dialog-title"><h2 id="field-title">Review field</h2><button type="button" class="icon-button close" aria-label="Close">{{ icon('close') }}</button></div><label class="input-label">Value<input id="field-value" maxlength="500" {% if invoice.approved %}readonly{% endif %}></label><p class="message" id="field-hint"></p><h3>Source evidence</h3><blockquote id="field-source"></blockquote><div class="dialog-actions"><button type="button" class="secondary close">Close</button>{% if not invoice.approved %}<button class="primary">Save field</button>{% endif %}</div></form></dialog>
+<section id="field-editor" class="inline-editor" hidden aria-labelledby="field-title">
+  <form id="field-form">
+    <label class="input-label"><strong id="field-title">Value</strong><input id="field-value" maxlength="500" {% if invoice.approved %}readonly{% endif %}></label>
+    <p class="evidence-label">Text on invoice</p><blockquote id="field-source"></blockquote>
+    <div class="edit-actions"><button class="secondary" id="cancel-field" type="button">Close</button>{% if not invoice.approved %}<button class="primary">Save field</button>{% endif %}</div>
+  </form>
+</section>
 <dialog id="item-dialog"><form id="item-form"><div class="dialog-title"><h2>Edit line items</h2><button type="button" class="icon-button close" aria-label="Close">{{ icon('close') }}</button></div><div id="item-inputs"></div><button class="secondary" type="button" id="add-item">{{ icon('plus',15) }}Add row</button><div class="dialog-actions"><button type="button" class="secondary close">Cancel</button><button class="primary">Save items</button></div></form></dialog>
 <dialog id="approve-dialog"><form id="approve-form"><div class="dialog-title"><h2>Approve invoice</h2><button class="icon-button close" type="button" aria-label="Close">{{ icon('close') }}</button></div><p>Approve {{ invoice.data.number }} for {{ invoice.data.currency }} {{ invoice.data.total }}?</p><label class="confirm"><input type="checkbox" required>I checked the fields and line items against the original.</label><div class="dialog-actions"><button class="secondary close" type="button">Cancel</button><button class="primary">Approve invoice</button></div></form></dialog>
 <dialog id="image-dialog"><div class="dialog-title"><h2>Source document</h2><button class="icon-button close" aria-label="Close">{{ icon('close') }}</button></div><img alt="Expanded original invoice page" id="large-page" src="/invoice/{{ invoice.id }}/page/1"></dialog>

@@ -131,14 +131,32 @@ function setupDesk(invoice) {
     }
   }
   let field;
+  const editor = $("#field-editor");
+  function closeEditor(restoreFocus = false) {
+    if (editor.hidden) return;
+    const button = editor.previousElementSibling.querySelector(".field");
+    editor.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    if (restoreFocus) button.focus();
+  }
+  $("#cancel-field").onclick = () => closeEditor(true);
+  editor.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeEditor(true);
+  });
+  tabs.forEach(tab => tab.addEventListener("click", () => closeEditor()));
   document.querySelectorAll("[data-field]").forEach(button => {
     button.onclick = () => {
+      const wasOpen = button.getAttribute("aria-expanded") === "true";
+      closeEditor();
+      if (wasOpen) return;
       field = button.dataset.field;
       $("#field-title").textContent = labels[field];
       $("#field-value").value = invoice.data[field];
       $("#field-source").textContent = invoice.evidence[field] || "No matching text found. Check the source page.";
-      $("#field-hint").textContent = invoice.issues[field] || "";
-      $("#field-dialog").showModal();
+      button.closest(".field-row").after(editor);
+      button.setAttribute("aria-expanded", "true");
+      editor.hidden = false;
+      $("#field-value").focus();
     };
   });
   $("#field-form").onsubmit = event => {
