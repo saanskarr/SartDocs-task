@@ -24,8 +24,10 @@ class ReviewTest(unittest.TestCase):
         self.client = self.app.test_client()
 
     def send(self, name, raw=None):
-        return self.client.post("/upload", data={"invoice": (io.BytesIO(raw if raw is not None else
-                                                    (SAMPLES / name).read_bytes()), name)})
+        content = (SAMPLES / name).read_bytes() if raw is None else raw
+        response = self.client.post("/upload", data={"invoice": (io.BytesIO(content), name)})
+        response.request.input_stream.close()
+        return response
 
     def upload(self, name, raw=None):
         result = self.send(name, raw)

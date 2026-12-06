@@ -5,3 +5,4 @@ instance/
 *.pyc
 
 .hallmark/
+node_modules/

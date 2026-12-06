@@ -28,3 +28,23 @@ The first extraction pass missed both dates in the side-by-side address and date
 A desktop Chromium run exercised upload, field evidence, line items, approval, reprint detection and reopening the register. A separate 390-pixel-wide browser check saved a field correction and confirmed that approval checks reran. The short screen recording is in demo.mp4.
 
 These examples check specific behaviours. They do not establish an accuracy rate across council suppliers.
+
+## Browser regression checks
+
+The repeatable browser suite passed on desktop (1366 × 900) and at a mobile viewport (390 × 844) in Chromium. Each run starts a local Flask server on an unused port with a temporary register.
+
+- Approved the clean Elm invoice after confirming the source. Downloaded and parsed its JSON, checking the approved state, GBP 756.00 total and three line items. The approved fields were read-only.
+- Uploaded identical bytes again and reopened the original record. A separately generated reprint triggered a duplicate hold.
+- Checked keyboard cancellation and saved an inline date correction at mobile width. A stale second tab received a conflict and showed the first clerk’s correction after reloading.
+- Entered the wrapped Harbour receipt row by hand. Saving returned to the line-items tab, displayed the new row, and enabled approval.
+- Uploaded a corrupt PDF, then recovered within the same dialog by choosing a valid scan. The JPEG and image-only PDF went through OCR and the second copy was held as a duplicate.
+
+With the Python environment active, Node.js installed and the app dependencies available, run the following from the repository root.
+
+```sh
+npm install --no-save --package-lock=false playwright@1.62.1
+npx playwright install chromium
+node tests/browser.cjs
+```
+
+The suite uses python3 by default. Set PYTHON to choose another interpreter or CHROMIUM_PATH to use an existing Chrome executable.
