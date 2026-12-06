@@ -6,6 +6,8 @@ import re
 import sqlite3
 from pathlib import Path
 
+import pymupdf
+from babel.numbers import get_currency_name
 from flask import Flask, abort, g, jsonify, render_template, request, send_file, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
@@ -17,6 +19,14 @@ ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT / "samples" / "northline-0418.pdf"
 
 
+BANK_FIELDS = {
+    "holder": "Account holder", "bank": "Bank name", "account": "Account number or IBAN",
+    "routing": "Routing code (sort code, IFSC or BIC)",
+}
+
+CURRENCY_SYMBOLS = {"GBP": "£", "USD": "$", "EUR": "€", "AUD": "A$", "CAD": "CA$", "INR": "₹"}
+
+
 def identity(data):
     return tuple(re.sub(r"[^\w]", "", data[k].casefold()) for k in ("vendor", "number"))
 
@@ -24,6 +34,8 @@ def identity(data):
 def review_status(row, checks):
     if row["approved"]:
         return "Approved"
+    if "duplicate" in checks:
+        return "Duplicate already approved"
     if row["extractor"] == "local":
         return "Needs human review"
     if checks:
@@ -62,6 +74,8 @@ def create_app(database=None):
                 UNIQUE(sample,digest)
             );
             CREATE TABLE IF NOT EXISTS pages (invoice INTEGER, page INTEGER, image BLOB, PRIMARY KEY(invoice,page));
+            CREATE UNIQUE INDEX IF NOT EXISTS one_approved_invoice
+                ON invoices(sample,vendor_key,number_key) WHERE approved=1 AND vendor_key!='' AND number_key!='';
             CREATE INDEX IF NOT EXISTS supplier_reference ON invoices(sample,vendor_key,number_key);
         """)
 
@@ -69,6 +83,9 @@ def create_app(database=None):
         with conn:
             conn.execute("BEGIN IMMEDIATE")
             columns = {column["name"] for column in conn.execute("PRAGMA table_info(invoices)")}
+            if "bank_details" not in columns:
+                conn.execute("ALTER TABLE invoices ADD COLUMN bank_details TEXT NOT NULL DEFAULT '{}'")
+
             if "extractor" not in columns:
                 conn.execute("ALTER TABLE invoices ADD COLUMN extractor TEXT NOT NULL DEFAULT 'local'")
 
@@ -129,12 +146,15 @@ def create_app(database=None):
     def review(row, data):
         errors = issues(data)
         vendor, number = identity(data)
+        for field, key in (("vendor", vendor), ("number", number)):
+            if not key and field not in errors:
+                errors[field] = "Check the source and enter a value containing letters or digits."
         if vendor and number:
             duplicate = db().execute("""SELECT id FROM invoices WHERE vendor_key=? AND number_key=?
-                AND sample=? AND id!=? AND (id<? OR approved=1) ORDER BY approved DESC,id LIMIT 1""",
-                (vendor, number, row["sample"], row["id"], row["id"])).fetchone()
+                AND sample=? AND id!=? AND approved=1 LIMIT 1""",
+                (vendor, number, row["sample"], row["id"])).fetchone()
             if duplicate:
-                errors["duplicate"] = f"Supplier and invoice number match record #{duplicate['id']}. Check the register before proceeding."
+                errors["duplicate"] = f"Record #{duplicate['id']} is already approved for this supplier and invoice number."
         return errors
 
     def detail(invoice_id):
@@ -142,7 +162,11 @@ def create_app(database=None):
         data = json.loads(row["data"])
         pages = db().execute("SELECT COUNT(*) FROM pages WHERE invoice=?", (invoice_id,)).fetchone()[0]
         checks = review(row, data)
-        return dict(id=invoice_id, name=row["name"], data=data, original=json.loads(row["extracted"]),
+        matches = db().execute("""SELECT id,name,approved FROM invoices
+            WHERE sample=? AND vendor_key=? AND number_key=? AND id!=?
+            AND vendor_key!='' AND number_key!='' ORDER BY approved DESC,id""",
+            (row["sample"], row["vendor_key"], row["number_key"], invoice_id))
+        return dict(matches=[dict(match) for match in matches], id=invoice_id, name=row["name"], data=data, original=json.loads(row["extracted"]),
                     evidence=json.loads(row["evidence"]), scanned=json.loads(row["scans"]),
                     pages=pages, text=row["text"], sample=bool(row["sample"]), approved=bool(row["approved"]),
                     issues=checks, review_status=review_status(row, checks), version=row["version"], extractor=row["extractor"],
@@ -174,11 +198,14 @@ def create_app(database=None):
     def home():
         row = db().execute("SELECT id FROM invoices ORDER BY sample ASC,id DESC LIMIT 1").fetchone()
         invoice_id = row["id"] if row else insert(SAMPLE.read_bytes(), SAMPLE.name, sample=True, provider="local")[0]
-        return render_template("desk.html", invoice=detail(invoice_id), section="desk")
+        return desk(invoice_id)
 
     @app.get("/invoice/<int:invoice_id>")
     def desk(invoice_id):
-        return render_template("desk.html", invoice=detail(invoice_id), section="desk")
+        invoice = detail(invoice_id)
+        bank = db().execute("SELECT bank_details FROM invoices WHERE id=?", (invoice_id,)).fetchone()
+        return render_template("desk.html", invoice=invoice, section="desk",
+                               bank=json.loads(bank[0]), bank_fields=BANK_FIELDS)
 
     @app.get("/register")
     def register():
@@ -216,6 +243,37 @@ def create_app(database=None):
             abort(404)
         return send_file(io.BytesIO(row["image"]), mimetype="image/jpeg")
 
+    @app.template_filter("currency_label")
+    def currency_label(code):
+        symbol = CURRENCY_SYMBOLS.get(code)
+        if not code:
+            return "Missing"
+        name = get_currency_name(code, locale="en")
+        if name == code:
+            return code
+        return f"{name} ({symbol}, {code})" if symbol else f"{name} ({code})"
+
+    @app.template_filter("money")
+    def money(value, currency):
+        if not value:
+            return "Missing"
+        symbol = CURRENCY_SYMBOLS.get(currency)
+        return symbol + value if symbol else f"{currency} {value}".strip()
+
+    @app.get("/invoice/<int:invoice_id>/review.pdf")
+    def review_pdf(invoice_id):
+        record = detail(invoice_id)
+        story = pymupdf.Story(render_template("review_pdf.html", invoice=record))
+        page = pymupdf.paper_rect("a4")
+        body = page + (42, 40, -42, -40)
+        output = io.BytesIO()
+        writer = pymupdf.DocumentWriter(output)
+        story.write(writer, lambda number, previous: (page, body, None))
+        writer.close()
+        output.seek(0)
+        return send_file(output, mimetype="application/pdf", as_attachment=True,
+                         download_name=f"invoice-{invoice_id}-review.pdf")
+
     @app.get("/invoice/<int:invoice_id>/export")
     def export(invoice_id):
         result = detail(invoice_id)
@@ -224,7 +282,7 @@ def create_app(database=None):
 
     @app.post("/invoice/<int:invoice_id>/<action>")
     def update(invoice_id, action):
-        if action not in ("save", "approve"):
+        if action not in ("save", "approve", "bank-details"):
             abort(404)
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
@@ -235,7 +293,16 @@ def create_app(database=None):
             if row["approved"] or row["version"] != payload.get("version"):
                 return jsonify(error="This record has changed. Reload the page to see the saved review."), 409
             data = json.loads(row["data"])
-            if action == "save":
+            if action == "bank-details":
+                bank = payload.get("bank")
+                if not isinstance(bank, dict) or bank.keys() - BANK_FIELDS.keys() or not all(
+                    isinstance(value, str) and len(value) <= 160 for value in bank.values()
+                ):
+                    return jsonify(error="Check the bank details before saving."), 400
+                bank = {key: value.strip() for key, value in bank.items() if value.strip()}
+                conn.execute("UPDATE invoices SET bank_details=?, version=version+1 WHERE id=?",
+                             (json.dumps(bank), invoice_id))
+            elif action == "save":
                 data = payload.get("data")
                 def valid(entry, keys):
                     return isinstance(entry, dict) and all(isinstance(entry.get(k), str) and len(entry[k]) <= 500 for k in keys)
@@ -247,7 +314,10 @@ def create_app(database=None):
                 conn.execute("UPDATE invoices SET data=?,vendor_key=?,number_key=?,version=version+1 WHERE id=?",
                              (json.dumps(data), *identity(data), invoice_id))
             else:
-                if review(row, data) or payload.get("checked_source") is not True:
+                checks = review(row, data)
+                if "duplicate" in checks:
+                    return jsonify(error=checks["duplicate"]), 409
+                if checks or payload.get("checked_source") is not True:
                     return jsonify(error="Resolve the flags and confirm the source before approving."), 422
                 conn.execute("UPDATE invoices SET approved=1,version=version+1 WHERE id=?", (invoice_id,))
         return jsonify(url=url_for("desk", invoice_id=invoice_id))

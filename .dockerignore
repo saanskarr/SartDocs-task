@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!requirements.txt
+!app.py
+!extraction.py
+!gemini.py
+!templates/
+!templates/**
+!static/
+!static/**
+!samples/
+!samples/**

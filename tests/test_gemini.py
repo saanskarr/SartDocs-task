@@ -109,7 +109,7 @@ class GeminiIntegrationTest(unittest.TestCase):
                 self.assertEqual(record["scanned"], [1])
                 self.assertEqual(record["data"]["number"], "WP-231")
                 self.assertIn("Westbrook Paper Ltd", record["text"])
-                self.assertEqual("duplicate" in record["issues"], name.endswith(".pdf"))
+                self.assertEqual(bool(record["matches"]), name.endswith(".pdf"))
 
     def test_both_extractors_fail_without_saving_a_partial_record(self):
         self.raw = (ROOT / "samples" / "westbrook-scan.jpg").read_bytes()

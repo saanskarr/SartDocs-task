@@ -84,3 +84,9 @@ The score covers the eight header values, every line item's description and numb
 An upload of the Harbour receipt with no extractor field used the live Gemini API and returned one line item totalling USD 115.00. The exported extractor was `gemini-3.1-flash-lite` and `local_fallback` was false.
 
 Separate tests simulated a missing key, HTTP 429, a timeout and an incomplete response. Each valid upload completed locally. Both Westbrook scans recovered WP-231 through OCR, and the second copy triggered the duplicate check. The desktop and mobile browser suite used an unavailable Gemini key to exercise the same fallback through the upload form.
+
+### Clerk choice and simultaneous approvals
+
+This check supersedes the earlier first-upload rule. Uploaded elm-office.pdf and elm-reprint.pdf into a temporary register and approved the later copy. The earlier copy then showed the approved record and its approval request returned HTTP 409. Reuploading identical bytes still reopened the existing record.
+
+Repeated the simultaneous approval test 30 times with separate Flask clients and database connections. Both clients waited at a barrier before posting approvals for different copies. Each run returned one HTTP 200 and one HTTP 409. Reading both records back confirmed exactly one saved approval. Browser checks also covered a blocked Elm reprint and a Westbrook PDF that was eligible for approval alongside its unapproved JPEG copy.

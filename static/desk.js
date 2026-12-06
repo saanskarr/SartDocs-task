@@ -163,6 +163,13 @@ function setupDesk(invoice) {
     event.preventDefault();
     if (!invoice.approved) submit("save", {data:{...invoice.data, [field]:$("#field-value").value}}, event.target);
   };
+  const bankForm = $("#bank-form");
+  if (bankForm && !invoice.approved) {
+    bankForm.onsubmit = event => {
+      event.preventDefault();
+      submit("bank-details", {bank:Object.fromEntries(new FormData(bankForm))}, bankForm);
+    };
+  }
   $("#approve-form").onsubmit = event => {
     event.preventDefault();
     submit("approve", {checked_source:event.target.querySelector("input").checked}, event.target);

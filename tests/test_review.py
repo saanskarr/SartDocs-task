@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import io
 import tempfile
 import unittest
@@ -39,6 +42,8 @@ class ReviewTest(unittest.TestCase):
 
     def test_printed_values_and_approval(self):
         row = self.upload("elm-office.pdf")
+        page = self.client.get(f"/invoice/{row['id']}").get_data(as_text=True)
+        self.assertNotIn("built-in method", page)
         self.assertEqual(row["issues"], {})
         self.assertEqual(row["data"], dict(vendor="Elm Office Supplies", number="ELM-118", issued="2026-06-04",
                          due="2026-07-04", currency="GBP", subtotal="630.00", tax="126.00", total="756.00", items=ITEMS))
@@ -72,6 +77,19 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(set(missing["issues"]), {"due"})
         self.assertEqual(missing["data"]["due"], "")
 
+    def test_optional_manual_bank_details(self):
+        row = self.upload("elm-office.pdf")
+        url = f"/invoice/{row['id']}"
+        bank = {"account": "00001234"}
+        self.assertEqual(self.change(row, "bank-details", bank=bank).status_code, 200)
+        self.assertIn('value="00001234"', self.client.get(url).get_data(as_text=True))
+        self.assertNotIn("00001234", self.client.get(url + "/export").get_data(as_text=True))
+        self.assertEqual(self.change(row, "bank-details", bank={}).status_code, 409)
+        saved = self.client.get(url + "/export").json
+        self.assertEqual(self.change(saved, "approve", checked_source=True).status_code, 200)
+        locked = self.client.get(url + "/export").json
+        self.assertEqual(self.change(locked, "bank-details", bank={}).status_code, 409)
+
     def test_reprints_and_retries(self):
         first = self.upload("elm-office.pdf")
         retry = self.send("renamed.pdf", (SAMPLES/"elm-office.pdf").read_bytes()).json
@@ -79,8 +97,30 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(retry["url"], f"/invoice/{first['id']}")
         second = self.upload("elm-reprint.pdf")
         self.assertNotEqual(first["id"], second["id"])
-        self.assertIn("duplicate", second["issues"])
-        self.assertEqual(self.change(second, "approve", checked_source=True).status_code, 422)
+        self.assertEqual([r["id"] for r in second["matches"]], [first["id"]])
+        self.assertEqual(self.change(second, "approve", checked_source=True).status_code, 200)
+        self.assertEqual(self.change(first, "approve", checked_source=True).status_code, 409)
+        self.assertIn("duplicate", self.upload("elm-office.pdf")["issues"])
+
+    def test_simultaneous_duplicate_approvals(self):
+        copies = [self.upload(name) for name in ("elm-office.pdf", "elm-reprint.pdf")]
+        ready = Barrier(2)
+
+        def approve(copy):
+            client = self.app.test_client()
+            ready.wait(timeout=5)
+            return client.post(f"/invoice/{copy['id']}/approve",
+                               json={"version": copy["version"], "checked_source": True})
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            responses = list(workers.map(approve, copies))
+        self.assertCountEqual([r.status_code for r in responses], [200, 409])
+        for copy, response in zip(copies, responses):
+            saved = self.client.get(f"/invoice/{copy['id']}/export").json
+            self.assertEqual(saved["approved"], response.status_code == 200)
+            if response.status_code == 409:
+                self.assertIn("already approved", response.json["error"])
+                self.assertIn("duplicate", saved["issues"])
 
     def test_ocr_photo_and_image_only_pdf(self):
         for name in ("westbrook-scan.jpg", "westbrook-image-only.pdf"):
@@ -90,10 +130,13 @@ class ReviewTest(unittest.TestCase):
                 self.assertEqual(row["data"], dict(vendor="Westbrook Paper Ltd", number="WP-231",
                     issued="2026-06-04", due="2026-07-04", currency="GBP",
                     subtotal="630.00", tax="126.00", total="756.00", items=ITEMS))
-                self.assertEqual(set(row["issues"]), set() if name.endswith(".jpg") else {"duplicate"})
+                self.assertFalse(row["issues"])
+                self.assertEqual(bool(row["matches"]), name.endswith(".pdf"))
 
     def test_wrapped_item_requires_manual_entry(self):
         row = self.upload("harbour-receipt.pdf")
+        page = self.client.get(f"/invoice/{row['id']}").get_data(as_text=True)
+        self.assertIn(row["issues"]["items"], page)
         self.assertEqual(set(row["issues"]), {"items"})
         self.assertEqual(row["data"], dict(vendor="Harbour Works LLC", number="HW-19", issued="2026-03-03",
                           due="2026-03-18", currency="USD", subtotal="115.00", tax="0.00", total="115.00", items=[]))

@@ -1,0 +1,17 @@
+<!doctype html><html><head><style>
+body { font-family: sans-serif; color: #24323a; font-size: 11pt }
+h1 { font-size: 23pt; margin-bottom: 3pt } h2 { margin-top: 18pt; font-size: 14pt }
+table { width:100%; border-collapse: collapse } td, th { padding: 5pt; border-bottom: 1pt solid #d4d8d7; text-align: left }
+th { background: #eef0ec } .status { color: #694718 }
+</style></head><body>
+<p>SmartDocs / Invoice review</p><h1>{{ invoice.data.vendor or 'Unknown supplier' }}</h1>
+<p>{{ invoice.data.number or 'Missing invoice number' }} &nbsp; | &nbsp; {{ invoice.name }}</p>
+<p class="status"><b>{{ invoice.review_status }}</b></p>
+<p>Invoice date: {{ invoice.data.issued or 'Missing' }}<br>Due date: {{ invoice.data.due or 'Missing' }}<br>
+Currency: {{ invoice.data.currency or 'Missing' }}<br>Extractor: {{ invoice.extractor }}</p>
+{% if invoice.issues %}<h2>Open checks</h2><ul>{% for issue in invoice.issues.values() %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
+<h2>Line items</h2><table><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr>
+{% for item in invoice.data['items'] %}<tr><td>{{ item.description }}</td><td>{{ item.quantity }}</td><td>{{ item.rate|money(invoice.data.currency) }}</td><td>{{ item.amount|money(invoice.data.currency) }}</td></tr>{% endfor %}</table>
+<h2>Amounts</h2><p>Subtotal: {{ invoice.data.subtotal|money(invoice.data.currency) }}<br>Tax: {{ invoice.data.tax|money(invoice.data.currency) }}</p>
+<p><b>Invoice total: {{ invoice.data.total|money(invoice.data.currency) }}</b></p>
+</body></html>

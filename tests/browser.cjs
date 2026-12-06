@@ -67,24 +67,23 @@ async function desktop(page, base) {
   assert.equal(await page.locator("#field-value").isEditable(), false);
 
   const [download] = await Promise.all([
-    page.waitForEvent("download"), page.getByRole("link", {name:"Export JSON"}).click()
+    page.waitForEvent("download"), page.getByRole("link", {name:"Export PDF"}).click()
   ]);
-  const json = JSON.parse(await fs.readFile(await download.path(), "utf8"));
-  assert.equal(json.approved, true);
-  assert.equal(json.data.total, "756.00");
-  assert.equal(json.data.items.length, 3);
+  assert.match(download.suggestedFilename(), /review\.pdf$/);
+  const pdf = await fs.readFile(await download.path());
+  assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
   await upload(page, "elm-office.pdf");
   assert.equal(page.url(), originalUrl);
   assert.match(await page.locator("#notice").innerText(), /already in the register/);
   await upload(page, "elm-reprint.pdf");
   assert.ok(await approve.isDisabled());
-  assert.match(await page.locator(".exception").innerText(), /match record/);
+  assert.match(await page.locator(".exception").innerText(), /already approved/);
   await page.locator("nav").getByRole("link", {name:"Invoice register"}).click();
   assert.equal(await page.locator(".ledger tbody tr").count(), 3);
-  const approved = page.locator(".ledger tr").filter({hasText:"Approved"});
+  const approved = page.locator(".ledger tr").filter({has:page.getByText("Approved", {exact:true})});
   await approved.getByRole("link", {name:"Open"}).click();
   assert.equal(page.url(), originalUrl);
-  console.log("PASS desktop review, source confirmation, locked approval, JSON download, duplicate handling and register");
+  console.log("PASS desktop review, source confirmation, locked approval, PDF download, duplicate handling and register");
 }
 
 async function mobile(page, base) {
@@ -140,9 +139,9 @@ async function scans(page) {
   assert.match(await page.locator(".ocr").innerText(), /page 1/);
   assert.match(await page.locator("[data-field=total]").innerText(), /756\.00/);
   await upload(page, "westbrook-image-only.pdf");
-  assert.match(await page.locator(".exception").innerText(), /match record/);
-  assert.ok(await page.locator("[data-dialog=approve-dialog]").isDisabled());
-  console.log("PASS corrupt-file recovery, JPEG and scanned PDF OCR, cross-format duplicate hold");
+  assert.match(await page.locator(".exception").innerText(), /approve one copy/);
+  assert.ok(await page.locator("[data-dialog=approve-dialog]").isEnabled());
+  console.log("PASS corrupt-file recovery, JPEG and scanned PDF OCR, cross-format copy choice");
 }
 
 async function run() {

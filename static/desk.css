@@ -193,3 +193,9 @@ blockquote { margin:0; padding:8px 12px; border-left:3px solid var(--faint); bac
   .filebar { padding: 7px 10px }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto } }
+
+.bank-details { margin: 1rem 0; }
+.bank-details summary { cursor: pointer; font-weight: 600; }
+.bank-details small { font-weight: normal; }
+.bank-details form { display: grid; gap: .75rem; }
+.bank-details form button { justify-self: start; }

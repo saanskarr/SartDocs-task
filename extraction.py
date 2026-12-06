@@ -6,13 +6,15 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import pymupdf
+from babel.numbers import list_currencies
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+KNOWN_CURRENCIES = list_currencies() - {"XXX", "XTS"}
 MAX_PAGES = 8
 MAX_PIXELS = 24_000_000
 FIELDS = ("vendor", "number", "issued", "due", "currency", "subtotal", "tax", "total")
 ITEM_FIELDS = ("description", "quantity", "rate", "amount")
-AMOUNT = r"(?:[£$€]\s*)?\d[\d,]*\.\d{2}"
+AMOUNT = r"(?:[£$€₹]\s*)?\d[\d,]*\.\d{2}"
 CENT = Decimal("0.01")
 
 
@@ -93,7 +95,7 @@ def numeric(value):
 
 
 def clean_money(text):
-    return re.sub(r"[£$€,\s]", "", text)
+    return re.sub(r"[£$€₹,\s]", "", text)
 
 
 def parse_date(raw):
@@ -152,15 +154,17 @@ def extract(text):
             if re.fullmatch(r"[\w '&.,-]+(?:Ltd\.?|Limited|LLC|Inc\.?|Supplies|Services|Co\.)", line, re.I):
                 data["vendor"], evidence["vendor"] = line, line
                 break
-    currencies = set(re.findall(r"\b(?:GBP|USD|EUR|AUD|CAD)\b", text, re.I))
-    if "£" in text:
-        currencies.add("GBP")
-    if "€" in text:
-        currencies.add("EUR")
-    currencies = {code.upper() for code in currencies}
-    if len(currencies) == 1:
-        data["currency"] = currencies.pop()
-        evidence["currency"] = next((line for line in lines if re.search(r"[£€]|\b" + data["currency"] + r"\b", line, re.I)), "")
+    currency_lines = {}
+    for line in lines:
+        if line == evidence.get("number"):
+            continue
+        for code in re.findall(r"\b(?:GBP|USD|EUR|AUD|CAD|INR)\b", line, re.I):
+            currency_lines.setdefault(code.upper(), line)
+        for pattern, code in ((r"₹|\bIndian rupees?\b", "INR"), (r"€|\beuros?\b", "EUR"), ("£", "GBP")):
+            if re.search(pattern, line, re.I):
+                currency_lines.setdefault(code, line)
+    if len(currency_lines) == 1:
+        data["currency"], evidence["currency"] = next(iter(currency_lines.items()))
     items = []
     for line in lines:
         row = re.fullmatch(r"(.+?)\s+(\d+(?:\.\d+)?)\s+(" + AMOUNT + r")\s+(" + AMOUNT + ")", line)
@@ -187,7 +191,7 @@ def issues(data):
                 errors[key] = "Confirm the date order and enter YYYY-MM-DD."
     if not ({"issued", "due"} & errors.keys()) and data["due"] < data["issued"]:
         errors["due"] = "Due date is earlier than the invoice date."
-    if data["currency"] and data["currency"] not in ("GBP", "USD", "EUR", "CAD", "AUD"):
+    if data["currency"] and data["currency"] not in KNOWN_CURRENCIES:
         errors["currency"] = "Confirm a supported currency code."
     amounts = {}
     for key in ("subtotal", "tax", "total"):
