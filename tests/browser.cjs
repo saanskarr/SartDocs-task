@@ -164,6 +164,16 @@ async function run() {
     await desktop(page, base);
     await mobile(page, base);
     await scans(page);
+    await page.getByText("Other charges and credits", {exact:true}).click();
+    await page.getByRole("button", {name:"Add adjustment"}).click();
+    await page.getByLabel("Printed description").fill("Delivery charge");
+    await page.getByLabel("Amount (GBP)", {exact:true}).fill("4.50");
+    await save(page, page.getByRole("button", {name:"Save adjustments"}));
+    assert.ok(await page.locator("[data-dialog=approve-dialog]").isDisabled());
+    await page.getByRole("button", {name:"Remove", exact:true}).click();
+    await save(page, page.getByRole("button", {name:"Save adjustments"}));
+    assert.ok(await page.locator("[data-dialog=approve-dialog]").isEnabled());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

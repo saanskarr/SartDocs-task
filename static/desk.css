@@ -194,8 +194,19 @@ blockquote { margin:0; padding:8px 12px; border-left:3px solid var(--faint); bac
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto } }
 
-.bank-details { margin: 1rem 0; }
-.bank-details summary { cursor: pointer; font-weight: 600; }
-.bank-details small { font-weight: normal; }
-.bank-details form { display: grid; gap: .75rem; }
+/* Manual entries use the same ruled rows and ink colours as the review sheet. */
+.manual-section { border-bottom: 1px solid var(--line); }
+.manual-section summary { padding: 14px 5px; font-weight: 600; cursor: pointer; }
+.manual-section small, .manual-section p { color: var(--muted); font-weight: normal; }
+.manual-section p { margin: 0; font-size: .85rem; }
+.manual-section form, .inline-editor { border-left: 3px solid var(--accent); background: var(--paper); padding: 14px; }
+.manual-section form { display: grid; gap: 12px; margin-bottom: 12px; }
+.manual-section input, .inline-editor input, .item-row input { min-width: 0; border-radius: 3px; border-color: var(--faint); background: white; padding: 9px 10px; }
+.manual-section .input-label, .inline-editor .input-label, .item-row .input-label { color: var(--ink); font-weight: 600; }
+.manual-section input, .inline-editor input, .item-row input { font-weight: normal; }
 .bank-details form button { justify-self: start; }
+.adjustment-row { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) auto; align-items: end; gap: 8px; margin-bottom: 10px; }
+@media (max-width: 620px) {
+  .adjustment-row { grid-template-columns: 1fr 1fr; }
+  .adjustment-row .input-label:first-child { grid-column: 1 / -1; }
+}

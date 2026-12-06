@@ -50,7 +50,24 @@
       {% for k in ('vendor','number','issued','due','currency') %}{{ field(k) }}{% endfor %}
       <h3 class="amount-heading">Amounts</h3>
       {% for k in ('subtotal','discount','tax','total') %}{{ field(k) }}{% endfor %}
-      <details class="bank-details">
+      <details class="manual-section" {% if invoice.data.adjustments or invoice.issues.total %}open{% endif %}>
+        <summary>Other charges and credits</summary>
+        {% if invoice.approved %}
+        {% for entry in invoice.data.adjustments %}<p>{{ entry.label }} · {{ entry.amount|money(invoice.data.currency) }}</p>{% else %}<p>No adjustments entered.</p>{% endfor %}
+        {% else %}
+        <form id="adjustment-form">
+          <p>Copy additional amounts from the invoice. Use a minus sign for credits.</p>
+          {% macro adjustment(entry) %}<div class="adjustment-row">
+            <label class="input-label">Printed description<input name="label" maxlength="160" required value="{{ entry.label|default('') }}"></label>
+            <label class="input-label">Amount ({{ invoice.data.currency or 'invoice currency' }})<input name="amount" maxlength="16" required value="{{ entry.amount|default('') }}"></label>
+            <button class="plain remove-adjustment" type="button">Remove</button>
+          </div>{% endmacro %}
+          <div id="adjustment-rows">{% for entry in invoice.data.adjustments %}{{ adjustment(entry) }}{% endfor %}</div>
+          <template id="adjustment-template">{{ adjustment({}) }}</template>
+          <div class="edit-actions"><button id="add-adjustment" class="secondary" type="button">Add adjustment</button><button class="primary">Save adjustments</button></div>
+        </form>{% endif %}
+      </details>
+      <details class="bank-details manual-section">
         <summary>Bank details <small>(optional)</small></summary>
         {% if invoice.approved and not bank %}<p>No details entered.</p>
         {% else %}<form id="bank-form" autocomplete="off">

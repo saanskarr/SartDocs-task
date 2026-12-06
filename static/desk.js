@@ -168,6 +168,24 @@ function setupDesk(invoice) {
     event.preventDefault();
     if (!invoice.approved) submit("save", {data:{...invoice.data, [field]:$("#field-value").value}}, event.target);
   };
+  const adjustmentForm = $("#adjustment-form");
+  if (adjustmentForm) {
+    const rows = $("#adjustment-rows");
+    $("#add-adjustment").onclick = () => {
+      rows.append($("#adjustment-template").content.cloneNode(true));
+      rows.lastElementChild.querySelector("input").focus();
+    };
+    rows.onclick = event => {
+      if (event.target.matches(".remove-adjustment")) event.target.closest(".adjustment-row").remove();
+    };
+    adjustmentForm.onsubmit = event => {
+      event.preventDefault();
+      const entries = [...rows.children].map(row => ({
+        label:row.querySelector("[name=label]").value, amount:row.querySelector("[name=amount]").value.trim()
+      }));
+      submit("adjustments", {entries}, adjustmentForm);
+    };
+  }
   const bankForm = $("#bank-form");
   if (bankForm && !invoice.approved) {
     bankForm.onsubmit = event => {

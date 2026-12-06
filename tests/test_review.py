@@ -112,6 +112,28 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(self.change(saved, "save", data=data).json["issues"], {})
         self.assertEqual(self.upload("elm-office.pdf")["data"]["discount"], "50.00")
 
+    def test_printed_delivery_fee_and_credit(self):
+        with pymupdf.open() as doc:
+            page = doc.new_page()
+            page.insert_text((50, 60), "\n".join([
+                "Supplier: Test Supplies Ltd", "Invoice number: AC-81",
+                "Invoice date: 2026-06-04", "Due date: 2026-07-04", "Currency: GBP",
+                "Stationery kits  2  30.00  60.00", "Subtotal: 60.00", "Tax: 12.00",
+                "Delivery charge: 5.00", "Returned packaging credit: -2.00", "Total due: 75.00",
+            ]))
+            row = self.upload("delivery-and-credit.pdf", doc.tobytes())
+        self.assertEqual(set(row["issues"]), {"total"})
+        entries = [dict(label="Delivery charge", amount="5.00"),
+                   dict(label="Returned packaging credit", amount="-2.00")]
+        self.assertEqual(self.change(row, "adjustments", entries=entries).status_code, 200)
+        url = f"/invoice/{row['id']}"
+        saved = self.client.get(url + "/export").json
+        self.assertEqual(saved["issues"], {})
+        self.assertEqual(self.change(saved, "adjustments", entries=[dict(label="", amount="3")]).status_code, 400)
+        self.assertEqual(self.change(saved, "approve", checked_source=True).status_code, 200)
+        with pymupdf.open(stream=self.client.get(url + "/review.pdf").data, filetype="pdf") as pdf:
+            self.assertIn("Delivery charge", "".join(page.get_text() for page in pdf))
+
     def test_reprints_and_retries(self):
         first = self.upload("elm-office.pdf")
         retry = self.send("renamed.pdf", (SAMPLES/"elm-office.pdf").read_bytes()).json

@@ -294,7 +294,7 @@ def create_app(database=None):
 
     @app.post("/invoice/<int:invoice_id>/<action>")
     def update(invoice_id, action):
-        if action not in ("save", "approve", "bank-details"):
+        if action not in ("save", "approve", "bank-details", "adjustments"):
             abort(404)
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
@@ -305,7 +305,25 @@ def create_app(database=None):
             if row["approved"] or row["version"] != payload.get("version"):
                 return jsonify(error="This record has changed. Reload the page to see the saved review."), 409
             data = json.loads(row["data"])
-            if action == "bank-details":
+            if action == "adjustments":
+                entries = payload.get("entries")
+                if not isinstance(entries, list) or len(entries) > 100:
+                    return jsonify(error="Check the adjustment rows."), 400
+                rows = []
+                for entry in entries:
+                    if not isinstance(entry, dict):
+                        return jsonify(error="Check the adjustment row."), 400
+                    label, amount = entry.get("label"), entry.get("amount")
+                    if (not isinstance(label, str) or not 1 <= len(label.strip()) <= 160
+                            or not isinstance(amount, str) or not re.fullmatch(r"-?[0-9]{1,12}(?:\.[0-9]{1,2})?", amount)):
+                        return jsonify(error="Enter a printed description and a signed amount with up to two decimal places."), 400
+                    rows.append(dict(label=label.strip(), amount=amount))
+                if rows:
+                    data["adjustments"] = rows
+                else:
+                    data.pop("adjustments", None)
+                conn.execute("UPDATE invoices SET data=?,version=version+1 WHERE id=?", (json.dumps(data), invoice_id))
+            elif action == "bank-details":
                 bank = payload.get("bank")
                 if not isinstance(bank, dict) or bank.keys() - BANK_FIELDS.keys() or not all(
                     isinstance(value, str) and len(value) <= 160 for value in bank.values()
@@ -315,6 +333,7 @@ def create_app(database=None):
                 conn.execute("UPDATE invoices SET bank_details=?, version=version+1 WHERE id=?",
                              (json.dumps(bank), invoice_id))
             elif action == "save":
+                adjustments = data.get("adjustments")
                 data = payload.get("data")
                 def valid(entry, keys):
                     return isinstance(entry, dict) and all(isinstance(entry.get(k), str) and len(entry[k]) <= 500 for k in keys)
@@ -326,6 +345,8 @@ def create_app(database=None):
                 keys = (*FIELDS, "discount") if data.get("discount") else FIELDS
                 data = {**{k: data[k].strip() for k in keys},
                         "items": [{k: r[k].strip() for k in ITEM_FIELDS} for r in data["items"]]}
+                if adjustments:
+                    data["adjustments"] = adjustments
                 for key in ("issued", "due"):
                     data[key] = parse_date(data[key])
                 for key in ("subtotal", "tax", "total", "discount"):

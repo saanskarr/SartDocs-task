@@ -231,11 +231,12 @@ def issues(data):
         amounts[key] = numeric(data[key])
         if amounts[key] is None or amounts[key].as_tuple().exponent < -2:
             errors[key] = f"Enter a non-negative {key} with up to two decimal places."
+    adjustments = sum((Decimal(row["amount"]) for row in data.get("adjustments", [])), Decimal(0))
     discount = numeric(data.get("discount") or "0")
     if discount is None or discount.as_tuple().exponent < -2:
         errors["discount"] = "Enter the printed discount as a positive amount."
-    elif all(v is not None for v in amounts.values()) and amounts["subtotal"] - discount + amounts["tax"] != amounts["total"]:
-        errors["total"] = "Subtotal less discount plus tax must equal the invoice total. Check for a printed discount."
+    elif all(v is not None for v in amounts.values()) and amounts["subtotal"] - discount + amounts["tax"] + adjustments != amounts["total"]:
+        errors["total"] = "Amounts do not reconcile. Check the discount and any additional charges or credits printed on the invoice."
     if not data["items"]:
         errors["items"] = "No line items found. Add the rows shown on the source."
     line_sum = Decimal(0)
