@@ -61,3 +61,20 @@ python tests/compare_invoices.py gemini
 The comparison checks each header field, each item in source order, and the set of review flags. Equivalent decimal representations count as a match. Dates with ambiguous order must retain their printed form. The local baseline matched seven of eight invoices. Its miss was the single wrapped row on the Harbour receipt.
 
 Four offline integration tests use simulated Gemini responses to cover opt-in, original PDF and JPEG transmission, malformed and quota responses, preserving reviewed records, and keeping the ambiguous date flagged. These tests do not measure the model's extraction accuracy.
+
+### Live API run, 6 December 2026
+
+SmartDocs uploaded all eight fictional source files through its normal upload handler to the Gemini Developer API using `gemini-3.1-flash-lite`. The test read each resulting JSON export and compared it with the expected values and review flags. **Gemini matched 8 of 8 invoices. Local extraction matched 7 of 8** on a separate run with the same files.
+
+| Source | Result with Gemini |
+| --- | --- |
+| northline-0418.pdf | Kept 04/06/2026 as printed. The date-order flag remained open. |
+| elm-office.pdf | Matched all three rows and the GBP 756.00 total. |
+| elm-reprint.pdf | Matched the original supplier and invoice number. SmartDocs flagged the reprint as a duplicate. |
+| incorrect-total.pdf | Returned the printed 765.00. SmartDocs flagged the difference from 630.00 + 126.00. |
+| missing-due-date.pdf | Returned an empty due date, which SmartDocs flagged. |
+| westbrook-scan.jpg | Read WP-231, all three rows and GBP 756.00 from the low-contrast JPEG. |
+| westbrook-image-only.pdf | Read the same invoice from the image-only PDF. SmartDocs flagged its match with the earlier JPEG. |
+| harbour-receipt.pdf | Joined the wrapped description to its row and extracted two units at USD 57.50 each, totalling USD 115.00. Local extraction missed this row. |
+
+The score covers the eight header values, every line item's description and numbers, and the set of review flags for each invoice. Evidence excerpts were outside the scoring criteria. This was one live run on synthetic examples, including repeat copies of two invoices.
