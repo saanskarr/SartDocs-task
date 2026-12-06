@@ -28,7 +28,7 @@
 <dialog id="upload-dialog"><form id="upload-form"><div class="dialog-title"><h2>Upload invoice</h2><button type="button" class="icon-button close" aria-label="Close">{{ icon('close') }}</button></div>
 <p>Choose one invoice to open it in the review desk.</p>
 <label class="drop" id="drop">{{ icon('upload',30) }}<strong id="file-label">Choose a file or drop it here</strong><span>PDF, JPG or PNG, up to 10 MB</span><input name="invoice" id="upload-file" type="file" accept=".pdf,.png,.jpg,.jpeg" required></label>
-<p>New invoices go to Google Gemini. If the API is unavailable, SmartDocs reads the file locally.</p>
+<p>New invoices go to Google Gemini. If the API is unavailable, SmartDocs reads the file locally and flags it for human review.</p>
 <label class="confirm"><input type="checkbox" name="extractor" value="local">Use local extraction only</label>
 <p role="status" class="message" id="upload-message"></p><div class="dialog-actions"><button class="secondary close" type="button">Cancel</button><button type="submit" class="primary" id="read-file">Read invoice</button></div></form></dialog>
 <dialog id="guide-dialog"><div class="dialog-title"><h2>Review guide</h2><button class="icon-button close" aria-label="Close">{{ icon('close') }}</button></div><ol class="guide"><li>Compare each field and line item with the source page. Flagged values carry a note explaining the check that failed.</li><li>Open a field to inspect its source text or correct it. Ask the supplier about missing or ambiguous details.</li><li>Resolve any duplicate or arithmetic flags before approving. Approval records your review locally. It does not issue a payment.</li></ol></dialog>

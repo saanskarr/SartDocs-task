@@ -51,6 +51,8 @@ async function desktop(page, base) {
 
   await upload(page, "elm-office.pdf");
   assert.match(await page.locator(".ocr").innerText(), /Gemini was unavailable. Read locally/);
+  assert.equal((await page.locator(".review-head .status").innerText()).trim(), "Needs human review");
+  assert.match(await page.locator(".ocr").innerText(), /Check each field, line item and total against the original/);
   const originalUrl = page.url();
   await page.locator("[data-pane=items]").click();
   assert.equal(await page.locator("#pane-items tbody tr").count(), 3);

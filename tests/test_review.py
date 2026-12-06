@@ -42,10 +42,13 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(row["issues"], {})
         self.assertEqual(row["data"], dict(vendor="Elm Office Supplies", number="ELM-118", issued="2026-06-04",
                          due="2026-07-04", currency="GBP", subtotal="630.00", tax="126.00", total="756.00", items=ITEMS))
+        self.assertEqual(row["review_status"], "Needs human review")
+        self.assertIn("Needs human review", self.client.get("/register").get_data(as_text=True))
         self.assertEqual(self.change(row, "approve", checked_source=False).status_code, 422)
         self.assertEqual(self.change(row, "approve", checked_source=True).status_code, 200)
         self.assertEqual(self.change(row, "save", data=row["data"]).status_code, 409)
-        self.assertTrue(self.upload("elm-office.pdf")["approved"])
+        self.assertEqual(self.upload("elm-office.pdf")["review_status"], "Approved")
+        self.assertNotIn("Needs human review", self.client.get("/register").get_data(as_text=True))
 
     def test_ambiguous_date_and_two_clerks(self):
         row = self.upload("northline-0418.pdf")

@@ -21,6 +21,16 @@ def identity(data):
     return tuple(re.sub(r"[^\w]", "", data[k].casefold()) for k in ("vendor", "number"))
 
 
+def review_status(row, checks):
+    if row["approved"]:
+        return "Approved"
+    if row["extractor"] == "local":
+        return "Needs human review"
+    if checks:
+        return f"{len(checks)} open check" + ("s" if len(checks) != 1 else "")
+    return "Checks passed"
+
+
 def create_app(database=None):
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024 + 65536
@@ -131,10 +141,11 @@ def create_app(database=None):
         row = get_row(invoice_id)
         data = json.loads(row["data"])
         pages = db().execute("SELECT COUNT(*) FROM pages WHERE invoice=?", (invoice_id,)).fetchone()[0]
+        checks = review(row, data)
         return dict(id=invoice_id, name=row["name"], data=data, original=json.loads(row["extracted"]),
                     evidence=json.loads(row["evidence"]), scanned=json.loads(row["scans"]),
                     pages=pages, text=row["text"], sample=bool(row["sample"]), approved=bool(row["approved"]),
-                    issues=review(row, data), version=row["version"], extractor=row["extractor"],
+                    issues=checks, review_status=review_status(row, checks), version=row["version"], extractor=row["extractor"],
                     local_fallback=bool(row["local_fallback"]))
 
     @app.context_processor
@@ -172,9 +183,9 @@ def create_app(database=None):
     @app.get("/register")
     def register():
         records = []
-        for row in db().execute("SELECT id,name,sample,data,created,approved FROM invoices ORDER BY sample,id DESC"):
+        for row in db().execute("SELECT id,name,sample,data,created,approved,extractor FROM invoices ORDER BY sample,id DESC"):
             data = json.loads(row["data"])
-            records.append(dict(row, fields=data, problems=len(review(row, data))))
+            records.append(dict(row, fields=data, review_status=review_status(row, review(row, data))))
         return render_template("register.html", records=records, section="register")
 
     @app.post("/upload")
