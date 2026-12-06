@@ -97,7 +97,7 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(retry["url"], f"/invoice/{first['id']}")
         second = self.upload("elm-reprint.pdf")
         self.assertNotEqual(first["id"], second["id"])
-        self.assertEqual([r["id"] for r in second["matches"]], [first["id"]])
+        self.assertEqual(second["matches"], [])
         self.assertEqual(self.change(second, "approve", checked_source=True).status_code, 200)
         self.assertEqual(self.change(first, "approve", checked_source=True).status_code, 409)
         self.assertIn("duplicate", self.upload("elm-office.pdf")["issues"])
@@ -131,7 +131,7 @@ class ReviewTest(unittest.TestCase):
                     issued="2026-06-04", due="2026-07-04", currency="GBP",
                     subtotal="630.00", tax="126.00", total="756.00", items=ITEMS))
                 self.assertFalse(row["issues"])
-                self.assertEqual(bool(row["matches"]), name.endswith(".pdf"))
+                self.assertFalse(row["matches"])
 
     def test_wrapped_item_requires_manual_entry(self):
         row = self.upload("harbour-receipt.pdf")

@@ -58,11 +58,15 @@ class GeminiIntegrationTest(unittest.TestCase):
 
     def test_explicit_local_and_gemini_modes(self):
         with patch("gemini.urlopen", side_effect=self.reply) as api:
-            local = self.exported(self.upload("local"))
+            with patch("app.extract", wraps=extract) as local_read:
+                data, evidence = extract(read_document(self.raw)[0])
+                local_read.return_value = (dict(data, due=""), evidence)
+                local = self.exported(self.upload("local"))
+            self.assertEqual(local["data"]["due"], "")
             self.assertFalse(local["local_fallback"])
-            self.assertTrue(self.upload().json["existing"])
             api.assert_not_called()
-            record = self.exported(self.upload("gemini"))
+            record = self.exported(self.upload())
+            self.assertEqual(record["data"]["due"], "2026-07-04")
             self.assertEqual(record["id"], local["id"])
             self.assertEqual(record["extractor"], gemini.MODEL)
             api.assert_called_once()
@@ -75,7 +79,7 @@ class GeminiIntegrationTest(unittest.TestCase):
             self.assertEqual(record["data"]["vendor"], "Northline Supply Co.")
             self.assertIn("issued", record["issues"])
             self.assertTrue(self.upload().json["existing"])
-            api.assert_called_once()
+            self.assertEqual(api.call_count, 2)
 
     def test_missing_key_and_timeout_fall_back_to_local(self):
         with patch("gemini.api_key", return_value=""), patch("gemini.urlopen") as api:
@@ -92,12 +96,13 @@ class GeminiIntegrationTest(unittest.TestCase):
         record = self.client.get(url + "/export").json
         record["data"]["issued"] = "2026-06-04"
         self.client.post(url + "/save", json={"version":1, "data":record["data"]})
-        with patch("gemini.urlopen") as api:
-            self.assertEqual(self.upload("gemini").status_code, 422)
+        with patch("gemini.urlopen", side_effect=self.reply) as api:
+            refreshed = self.exported(self.upload())
+            self.assertEqual(refreshed["extractor"], gemini.MODEL)
             self.assertEqual(self.exported(self.upload())["data"]["issued"], "2026-06-04")
-            self.client.post(url + "/approve", json={"version":2, "checked_source":True})
+            self.client.post(url + "/approve", json={"version":refreshed["version"], "checked_source":True})
             self.assertTrue(self.exported(self.upload())["approved"])
-            api.assert_not_called()
+            api.assert_called_once()
 
     def test_invalid_api_response_falls_back_to_ocr(self):
         for name in ("westbrook-scan.jpg", "westbrook-image-only.pdf"):
@@ -109,7 +114,7 @@ class GeminiIntegrationTest(unittest.TestCase):
                 self.assertEqual(record["scanned"], [1])
                 self.assertEqual(record["data"]["number"], "WP-231")
                 self.assertIn("Westbrook Paper Ltd", record["text"])
-                self.assertEqual(bool(record["matches"]), name.endswith(".pdf"))
+                self.assertFalse(record["matches"])
 
     def test_both_extractors_fail_without_saving_a_partial_record(self):
         self.raw = (ROOT / "samples" / "westbrook-scan.jpg").read_bytes()

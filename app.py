@@ -95,12 +95,14 @@ def create_app(database=None):
     def insert(raw, name, sample=False, provider="auto"):
         digest = hashlib.sha256(raw).hexdigest()
         def existing():
-            return db().execute("SELECT id,extractor,approved,version FROM invoices WHERE digest=? AND sample=?", (digest, sample)).fetchone()
+            return db().execute("SELECT id,extractor,approved,extracted,data FROM invoices WHERE digest=? AND sample=?", (digest, sample)).fetchone()
         found = existing()
-        if found and (provider != "gemini" or found["extractor"] != "local"):
-            return found["id"], True
-        if found and (found["approved"] or found["version"] != 1):
-            raise DocumentError("This file already has a saved review. Open it from the register.")
+        if found:
+            saved = json.loads(found["data"])
+            incomplete = not all(saved.get(key) for key in (*FIELDS, "items"))
+            if (found["approved"] or provider == "local" or
+                    (found["extractor"] != "local" and provider == "auto" and not incomplete)):
+                return found["id"], True
         text, pages, scans = read_document(raw, use_ocr=provider == "local")
         extractor = "local"
         fallback = False
@@ -119,13 +121,23 @@ def create_app(database=None):
             found = existing()
             values = json.dumps(data)
             if found:
-                if provider != "gemini" or fallback or found["extractor"] != "local":
+                if found["approved"] or provider == "local":
                     return found["id"], True
-                if found["approved"] or found["version"] != 1:
-                    raise DocumentError("This record changed. Reopen it from the register.")
+                if fallback:
+                    if found["extractor"] == "local":
+                        conn.execute("UPDATE invoices SET local_fallback=1 WHERE id=?", (found["id"],))
+                    else:
+                        raise DocumentError("Gemini is unavailable. Your saved draft is intact. Try again later.")
+                    return found["id"], True
+                previous = json.loads(found["extracted"])
+                saved = json.loads(found["data"])
+                merged = {}
+                for key in (*FIELDS, "items"):
+                    keep_saved = saved[key] and (saved[key] != previous[key] or not data[key])
+                    merged[key] = saved[key] if keep_saved else data[key]
                 conn.execute("""UPDATE invoices SET extracted=?,data=?,evidence=?,extractor=?,local_fallback=0,vendor_key=?,
                              number_key=?,version=version+1 WHERE id=?""",
-                             (values, values, json.dumps(evidence), extractor, *identity(data), found["id"]))
+                             (json.dumps(data), json.dumps(merged), json.dumps(evidence), extractor, *identity(merged), found["id"]))
                 return found["id"], False
             cursor = conn.execute("""INSERT INTO invoices(name,digest,sample,original,text,extracted,data,
                 evidence,scans,vendor_key,number_key,extractor,local_fallback) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -164,7 +176,7 @@ def create_app(database=None):
         checks = review(row, data)
         matches = db().execute("""SELECT id,name,approved FROM invoices
             WHERE sample=? AND vendor_key=? AND number_key=? AND id!=?
-            AND vendor_key!='' AND number_key!='' ORDER BY approved DESC,id""",
+            AND approved=1 AND vendor_key!='' AND number_key!='' ORDER BY id""",
             (row["sample"], row["vendor_key"], row["number_key"], invoice_id))
         return dict(matches=[dict(match) for match in matches], id=invoice_id, name=row["name"], data=data, original=json.loads(row["extracted"]),
                     evidence=json.loads(row["evidence"]), scanned=json.loads(row["scans"]),
@@ -230,7 +242,7 @@ def create_app(database=None):
             invoice_id, exists = insert(raw, secure_filename(file.filename)[:160] or "invoice", provider=provider)
         except DocumentError as exc:
             return jsonify(error=str(exc)), 422
-        return jsonify(url=url_for("desk", invoice_id=invoice_id), existing=exists)
+        return jsonify(url=url_for("desk", invoice_id=invoice_id), existing=exists, approved=bool(get_row(invoice_id)["approved"]))
 
     @app.errorhandler(413)
     def too_large(_):

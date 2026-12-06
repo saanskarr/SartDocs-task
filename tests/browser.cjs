@@ -74,7 +74,7 @@ async function desktop(page, base) {
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
   await upload(page, "elm-office.pdf");
   assert.equal(page.url(), originalUrl);
-  assert.match(await page.locator("#notice").innerText(), /already in the register/);
+  assert.match(await page.locator("#notice").innerText(), /already approved/);
   await upload(page, "elm-reprint.pdf");
   assert.ok(await approve.isDisabled());
   assert.match(await page.locator(".exception").innerText(), /already approved/);
@@ -139,7 +139,7 @@ async function scans(page) {
   assert.match(await page.locator(".ocr").innerText(), /page 1/);
   assert.match(await page.locator("[data-field=total]").innerText(), /756\.00/);
   await upload(page, "westbrook-image-only.pdf");
-  assert.match(await page.locator(".exception").innerText(), /approve one copy/);
+  assert.equal(await page.locator(".exception").count(), 0);
   assert.ok(await page.locator("[data-dialog=approve-dialog]").isEnabled());
   console.log("PASS corrupt-file recovery, JPEG and scanned PDF OCR, cross-format copy choice");
 }
