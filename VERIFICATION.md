@@ -1,0 +1,30 @@
+# Invoice verification log
+
+Tested on 6 December 2026 with Python 3.12.2, PyMuPDF 1.28.2 and Tesseract 5.5.1. The fixtures contain fictional suppliers. All went through the same upload endpoint a clerk uses.
+
+| Invoice | Expected from the source | Observed result |
+| --- | --- | --- |
+| northline-0418.pdf | NS-2026-0418, issued 04/06/2026, total GBP 756.00 | Preserved the printed date and blocked approval. After entering a confirmed ISO date in the test, the check cleared and the original value remained in the export. |
+| elm-office.pdf | ELM-118, issued 4 June, due 4 July 2026. Three line amounts of 288.00, 132.00 and 210.00. Subtotal 630.00, VAT 126.00, total GBP 756.00. | All eight fields and all twelve line-item values matched the expected data. Approval required source confirmation. |
+| elm-reprint.pdf | A different PDF containing the same supplier and invoice number as the Elm invoice | Retained both sources and blocked approval of the reprint. Uploading the original bytes under a different filename reopened the original record. |
+| incorrect-total.pdf | Cedar Repairs printed 765.00, although 630.00 + 126.00 equals 756.00 | Extracted the printed 765.00, flagged the discrepancy and rejected approval. A supplier discrepancy should stay on hold until clarified. |
+| missing-due-date.pdf | Mere Goods omitted its due date | Left the due date blank and flagged it. |
+| westbrook-scan.jpg | Slightly skewed, low-contrast JPEG. WP-231, three line items, GBP 756.00. | OCR matched the expected fields and every line value on this fixture. It misread decorative letterhead text and the page counter. The source text tab retains those errors. |
+| westbrook-image-only.pdf | An image-only PDF of the Westbrook scan | Detected the scanned page, ran OCR, and recovered the same fields and rows. When uploaded after the JPEG, it triggered a duplicate hold. |
+| harbour-receipt.pdf | Narrow US receipt with a wrapped item description, two units at 57.50, zero tax, USD 115.00 | Found the header fields and totals but missed the line item. Approval stayed blocked. Entering the source row cleared the flag. Changing its quantity to one brought the arithmetic flag back. |
+
+## How to repeat the checks
+
+Install the packages in requirements.txt and Tesseract with the English language model. From the project directory run:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+The seven test methods use temporary SQLite databases. Expected values are written independently of the extraction functions. The assertions cover original values, corrections, duplicate handling, stale writes, locked approvals, invalid files, the upload limit and access to a second PDF page. The fixtures are committed, so regenerating them is optional. Their generation script additionally uses ReportLab.
+
+The first extraction pass missed both dates in the side-by-side address and date columns. Inspecting the source text showed the address at the start of each affected line. The parser now recognizes the date label within those lines. The wrapped receipt row remains a known extraction miss.
+
+A desktop Chromium run exercised upload, field evidence, line items, approval, reprint detection and reopening the register. A separate 390-pixel-wide browser check saved a field correction and confirmed that approval checks reran. The short screen recording is in demo.mp4.
+
+These examples check specific behaviours. They do not establish an accuracy rate across council suppliers.

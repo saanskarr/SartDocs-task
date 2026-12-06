@@ -1,0 +1,188 @@
+const $ = selector => document.querySelector(selector);
+const byId = id => document.getElementById(id);
+document.querySelectorAll("[data-dialog]").forEach(button => {
+  button.addEventListener("click", () => byId(button.dataset.dialog).showModal());
+});
+document.querySelectorAll(".close").forEach(button => {
+  button.addEventListener("click", () => button.closest("dialog").close());
+});
+
+function notify(message) {
+  const notice = $("#notice");
+  notice.textContent = message;
+  notice.hidden = false;
+  setTimeout(() => { notice.hidden = true; }, 8000);
+}
+if (sessionStorage.getItem("folio-message")) {
+  notify(sessionStorage.getItem("folio-message"));
+  sessionStorage.removeItem("folio-message");
+}
+
+const fileInput = $("#upload-file");
+function showFile() {
+  $("#file-label").textContent = fileInput.files[0]?.name || "Choose a file or drop it here";
+  $("#upload-message").textContent = "";
+}
+fileInput.addEventListener("change", showFile);
+const drop = $("#drop");
+drop.addEventListener("dragover", event => { event.preventDefault(); drop.classList.add("drag"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+drop.addEventListener("drop", event => {
+  event.preventDefault();
+  drop.classList.remove("drag");
+  fileInput.files = event.dataTransfer.files;
+  showFile();
+});
+$("#upload-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const message = $("#upload-message");
+  if (fileInput.files.length !== 1 || fileInput.files[0].size > 10 * 1024 * 1024) {
+    message.textContent = "Choose one invoice, up to 10 MB.";
+    return;
+  }
+  const button = $("#read-file");
+  button.disabled = true;
+  message.textContent = "Reading invoice… Scans may take a moment.";
+  try {
+    const response = await fetch("/upload", {method:"POST", body:new FormData(event.target)});
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error);
+    if (result.existing) sessionStorage.setItem("folio-message", "This file is already in the register. Opened the existing invoice.");
+    location.assign(result.url);
+  } catch (error) {
+    message.textContent = error.message || "Upload failed. Please try again.";
+  } finally { button.disabled = false; }
+});
+
+if ($("#invoice-data")) setupDesk(JSON.parse($("#invoice-data").textContent));
+
+function setupDesk(invoice) {
+  const labels = JSON.parse($("#field-labels").textContent);
+  const tabs = [...document.querySelectorAll("[data-pane]")];
+  function openTab(name) {
+    tabs.forEach(tab => {
+      const selected = tab.dataset.pane === name;
+      tab.classList.toggle("active", selected);
+      tab.setAttribute("aria-pressed", String(selected));
+      byId("pane-" + tab.dataset.pane).hidden = !selected;
+    });
+  }
+  tabs.forEach(tab => tab.addEventListener("click", () => openTab(tab.dataset.pane)));
+  openTab(location.hash === "#items" ? "items" : "fields");
+
+  let zoom = 100, page = 1;
+  function updateViewer() {
+    $("#source-page").style.width = zoom + "%";
+    $("#zoom").textContent = zoom + "%";
+    $("#zoom-in").disabled = zoom >= 200;
+    $("#zoom-out").disabled = zoom <= 75;
+    $("#page-count").textContent = "Page " + page + " of " + invoice.pages;
+    if ($("#prev")) {
+      $("#prev").disabled = page === 1;
+      $("#next").disabled = page === invoice.pages;
+    }
+  }
+  $("#zoom-in").onclick = () => { zoom += 25; updateViewer(); };
+  $("#zoom-out").onclick = () => { zoom -= 25; updateViewer(); };
+  function stepPage(delta) {
+    page += delta;
+    $("#source-page").src = "/invoice/" + invoice.id + "/page/" + page;
+    $("#source-page").alt = "Original invoice, page " + page;
+    $("#canvas").scrollTo(0, 0);
+    updateViewer();
+  }
+  if ($("#next")) {
+    $("#prev").onclick = () => stepPage(-1);
+    $("#next").onclick = () => stepPage(1);
+  }
+  updateViewer();
+  $("#expand").onclick = () => {
+    $("#large-page").src = $("#source-page").src;
+    $("#image-dialog").showModal();
+  };
+
+  async function submit(action, payload, form, hash = "") {
+    const submitButton = form.querySelector(".primary");
+    submitButton.disabled = true;
+    let feedback = form.querySelector(".save-error");
+    if (!feedback) {
+      feedback = document.createElement("p");
+      feedback.className = "message save-error";
+      feedback.setAttribute("role", "alert");
+      form.append(feedback);
+    }
+    try {
+      const response = await fetch("/invoice/" + invoice.id + "/" + action, {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({...payload, version:invoice.version})
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error || "Could not save this review.");
+      sessionStorage.setItem("folio-message", action === "approve" ? "Invoice approved." : "Changes saved and checks rerun.");
+      if (location.pathname === result.url) {
+        history.replaceState(null, "", result.url + hash);
+        location.reload();
+      } else {
+        location.assign(result.url + hash);
+      }
+    } catch (error) {
+      feedback.textContent = error.message;
+      submitButton.disabled = false;
+    }
+  }
+  let field;
+  document.querySelectorAll("[data-field]").forEach(button => {
+    button.onclick = () => {
+      field = button.dataset.field;
+      $("#field-title").textContent = labels[field];
+      $("#field-value").value = invoice.data[field];
+      $("#field-source").textContent = invoice.evidence[field] || "No matching text found. Check the source page.";
+      $("#field-hint").textContent = invoice.issues[field] || "";
+      $("#field-dialog").showModal();
+    };
+  });
+  $("#field-form").onsubmit = event => {
+    event.preventDefault();
+    if (!invoice.approved) submit("save", {data:{...invoice.data, [field]:$("#field-value").value}}, event.target);
+  };
+  $("#approve-form").onsubmit = event => {
+    event.preventDefault();
+    submit("approve", {checked_source:event.target.querySelector("input").checked}, event.target);
+  };
+  function addRow(item = {}) {
+    const row = document.createElement("div");
+    row.className = "item-row";
+    for (const [key, title] of Object.entries({description:"Description",quantity:"Quantity",rate:"Unit price",amount:"Amount"})) {
+      const label = document.createElement("label");
+      label.className = "input-label";
+      label.append(title);
+      const input = document.createElement("input");
+      input.name = key;
+      input.value = item[key] || "";
+      input.maxLength = 500;
+      label.append(input);
+      row.append(label);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "icon-button";
+    remove.setAttribute("aria-label", "Remove row");
+    remove.textContent = "×";
+    remove.onclick = () => row.remove();
+    row.append(remove);
+    $("#item-inputs").append(row);
+  }
+  if ($("#edit-items")) $("#edit-items").onclick = () => {
+    $("#item-inputs").replaceChildren();
+    invoice.data.items.forEach(addRow);
+    if (!invoice.data.items.length) addRow();
+    $("#item-dialog").showModal();
+  };
+  $("#add-item").onclick = () => addRow();
+  $("#item-form").onsubmit = event => {
+    event.preventDefault();
+    const items = [...document.querySelectorAll(".item-row")].map(row =>
+      Object.fromEntries([...row.querySelectorAll("input")].map(input => [input.name,input.value])));
+    submit("save", {data:{...invoice.data, items}}, event.target, "#items");
+  };
+}

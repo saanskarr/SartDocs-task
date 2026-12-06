@@ -1,0 +1,116 @@
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+import pymupdf
+
+from app import ROOT, create_app
+
+SAMPLES = ROOT / "samples"
+ITEMS = [
+    dict(description="Recycled copier paper, A4", quantity="12", rate="24.00", amount="288.00"),
+    dict(description="Archive storage boxes", quantity="8", rate="16.50", amount="132.00"),
+    dict(description="Desktop stationery kits", quantity="6", rate="35.00", amount="210.00"),
+]
+
+
+class ReviewTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.app = create_app(Path(tmp.name) / "test.sqlite")
+        self.app.testing = True
+        self.client = self.app.test_client()
+
+    def send(self, name, raw=None):
+        return self.client.post("/upload", data={"invoice": (io.BytesIO(raw if raw is not None else
+                                                    (SAMPLES / name).read_bytes()), name)})
+
+    def upload(self, name, raw=None):
+        result = self.send(name, raw)
+        self.assertEqual(result.status_code, 200, result.data)
+        return self.client.get(result.json["url"] + "/export").json
+
+    def change(self, invoice, action, **values):
+        return self.client.post(f"/invoice/{invoice['id']}/{action}", json={"version": invoice["version"], **values})
+
+    def test_printed_values_and_approval(self):
+        row = self.upload("elm-office.pdf")
+        self.assertEqual(row["issues"], {})
+        self.assertEqual(row["data"], dict(vendor="Elm Office Supplies", number="ELM-118", issued="2026-06-04",
+                         due="2026-07-04", currency="GBP", subtotal="630.00", tax="126.00", total="756.00", items=ITEMS))
+        self.assertEqual(self.change(row, "approve", checked_source=False).status_code, 422)
+        self.assertEqual(self.change(row, "approve", checked_source=True).status_code, 200)
+        self.assertEqual(self.change(row, "save", data=row["data"]).status_code, 409)
+        self.assertTrue(self.upload("elm-office.pdf")["approved"])
+
+    def test_ambiguous_date_and_two_clerks(self):
+        row = self.upload("northline-0418.pdf")
+        self.assertEqual(set(row["issues"]), {"issued"})
+        self.assertEqual(row["data"]["issued"], "04/06/2026")
+        self.assertEqual(self.change(row, "approve", checked_source=True).status_code, 422)
+        data = dict(row["data"], issued="2026-06-04")
+        self.assertEqual(self.change(row, "save", data=data).status_code, 200)
+        self.assertEqual(self.change(row, "save", data=data).status_code, 409)
+        saved = self.upload("northline-0418.pdf")
+        self.assertEqual(saved["data"]["issued"], "2026-06-04")
+        self.assertEqual(saved["original"]["issued"], "04/06/2026")
+        self.assertFalse(saved["issues"])
+
+    def test_supplier_arithmetic_and_incomplete_date(self):
+        wrong = self.upload("incorrect-total.pdf")
+        self.assertEqual(set(wrong["issues"]), {"total"})
+        self.assertEqual(wrong["data"]["total"], "765.00")
+        self.assertEqual(self.change(wrong, "approve", checked_source=True).status_code, 422)
+        missing = self.upload("missing-due-date.pdf")
+        self.assertEqual(set(missing["issues"]), {"due"})
+        self.assertEqual(missing["data"]["due"], "")
+
+    def test_reprints_and_retries(self):
+        first = self.upload("elm-office.pdf")
+        retry = self.send("renamed.pdf", (SAMPLES/"elm-office.pdf").read_bytes()).json
+        self.assertTrue(retry["existing"])
+        self.assertEqual(retry["url"], f"/invoice/{first['id']}")
+        second = self.upload("elm-reprint.pdf")
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertIn("duplicate", second["issues"])
+        self.assertEqual(self.change(second, "approve", checked_source=True).status_code, 422)
+
+    def test_ocr_photo_and_image_only_pdf(self):
+        for name in ("westbrook-scan.jpg", "westbrook-image-only.pdf"):
+            with self.subTest(name=name):
+                row = self.upload(name)
+                self.assertEqual(row["scanned"], [1])
+                self.assertEqual(row["data"], dict(vendor="Westbrook Paper Ltd", number="WP-231",
+                    issued="2026-06-04", due="2026-07-04", currency="GBP",
+                    subtotal="630.00", tax="126.00", total="756.00", items=ITEMS))
+                self.assertEqual(set(row["issues"]), set() if name.endswith(".jpg") else {"duplicate"})
+
+    def test_wrapped_item_requires_manual_entry(self):
+        row = self.upload("harbour-receipt.pdf")
+        self.assertEqual(set(row["issues"]), {"items"})
+        self.assertEqual(row["data"], dict(vendor="Harbour Works LLC", number="HW-19", issued="2026-03-03",
+                          due="2026-03-18", currency="USD", subtotal="115.00", tax="0.00", total="115.00", items=[]))
+        data = dict(row["data"], items=[dict(description="Equipment hire (two days)", quantity="2",
+                                             rate="57.50", amount="115.00")])
+        self.assertEqual(self.change(row, "save", data=data).status_code, 200)
+        self.assertFalse(self.upload("harbour-receipt.pdf")["issues"])
+        data["items"][0]["quantity"] = "1"
+        self.change(self.upload("harbour-receipt.pdf"), "save", data=data)
+        self.assertIn("items", self.upload("harbour-receipt.pdf")["issues"])
+
+    def test_mixed_pdf_and_unreadable_uploads(self):
+        with pymupdf.open(SAMPLES/"elm-office.pdf") as doc, pymupdf.open() as extra:
+            extra.new_page().insert_text((50,50), "Delivery note attached. Please retain this supporting document for council records.")
+            doc.insert_pdf(extra, start_at=0)
+            row = self.upload("two-pages.pdf", doc.tobytes())
+        self.assertEqual(row["pages"], 2)
+        self.assertEqual(self.client.get(f"/invoice/{row['id']}/page/2").mimetype, "image/jpeg")
+        self.assertEqual(self.send("broken.pdf", b"%PDF- garbage").status_code, 422)
+        self.assertEqual(self.send("notes.txt", b"plain text").status_code, 422)
+        self.assertEqual(self.send("big.png", b"x" * (10*1024*1024+1)).status_code, 413)
+
+
+if __name__ == "__main__":
+    unittest.main()
