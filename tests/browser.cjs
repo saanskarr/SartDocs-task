@@ -12,6 +12,7 @@ const startServer = `
 import logging
 import signal
 import tempfile
+from unittest.mock import patch
 from pathlib import Path
 from app import create_app
 from werkzeug.serving import make_server
@@ -21,7 +22,7 @@ def stop(*_):
 
 logging.getLogger("werkzeug").setLevel(logging.ERROR)
 signal.signal(signal.SIGTERM, stop)
-with tempfile.TemporaryDirectory() as tmp:
+with patch("gemini.api_key", return_value=""), tempfile.TemporaryDirectory() as tmp:
     with make_server("127.0.0.1", 0, create_app(Path(tmp) / "test.sqlite3")) as server:
         print(server.server_port, flush=True)
         server.serve_forever()
@@ -49,6 +50,7 @@ async function desktop(page, base) {
   await page.keyboard.press("Escape");
 
   await upload(page, "elm-office.pdf");
+  assert.match(await page.locator(".ocr").innerText(), /Gemini was unavailable. Read locally/);
   const originalUrl = page.url();
   await page.locator("[data-pane=items]").click();
   assert.equal(await page.locator("#pane-items tbody tr").count(), 3);

@@ -58,39 +58,52 @@ def create_app(database=None):
         conn = db()
         with conn:
             conn.execute("BEGIN IMMEDIATE")
-            if "extractor" not in {column["name"] for column in conn.execute("PRAGMA table_info(invoices)")}:
+            columns = {column["name"] for column in conn.execute("PRAGMA table_info(invoices)")}
+            if "extractor" not in columns:
                 conn.execute("ALTER TABLE invoices ADD COLUMN extractor TEXT NOT NULL DEFAULT 'local'")
 
-    def insert(raw, name, sample=False, provider="local"):
+            if "local_fallback" not in columns:
+                conn.execute("ALTER TABLE invoices ADD COLUMN local_fallback INTEGER NOT NULL DEFAULT 0")
+
+    def insert(raw, name, sample=False, provider="auto"):
         digest = hashlib.sha256(raw).hexdigest()
         def existing():
             return db().execute("SELECT id,extractor,approved,version FROM invoices WHERE digest=? AND sample=?", (digest, sample)).fetchone()
         found = existing()
-        if found and (provider == "local" or found["extractor"] != "local"):
+        if found and (provider != "gemini" or found["extractor"] != "local"):
             return found["id"], True
         if found and (found["approved"] or found["version"] != 1):
             raise DocumentError("This file already has a saved review. Open it from the register.")
-        cloud = provider == "gemini"
-        text, pages, scans = read_document(raw, use_ocr=not cloud)
-        data, evidence = gemini.extract_invoice(raw) if cloud else extract(text)
-        extractor = gemini.MODEL if cloud else "local"
+        text, pages, scans = read_document(raw, use_ocr=provider == "local")
+        extractor = "local"
+        fallback = False
+        if provider != "local":
+            try:
+                data, evidence = gemini.extract_invoice(raw)
+                extractor = gemini.MODEL
+            except gemini.GeminiError:
+                fallback = True
+                if scans:
+                    text, pages, scans = read_document(raw, use_ocr=True)
+        if extractor == "local":
+            data, evidence = extract(text)
         with db() as conn:
             conn.execute("BEGIN IMMEDIATE")
             found = existing()
             values = json.dumps(data)
             if found:
-                if not cloud or found["extractor"] != "local":
+                if provider != "gemini" or fallback or found["extractor"] != "local":
                     return found["id"], True
                 if found["approved"] or found["version"] != 1:
                     raise DocumentError("This record changed. Reopen it from the register.")
-                conn.execute("""UPDATE invoices SET extracted=?,data=?,evidence=?,extractor=?,vendor_key=?,
+                conn.execute("""UPDATE invoices SET extracted=?,data=?,evidence=?,extractor=?,local_fallback=0,vendor_key=?,
                              number_key=?,version=version+1 WHERE id=?""",
                              (values, values, json.dumps(evidence), extractor, *identity(data), found["id"]))
                 return found["id"], False
             cursor = conn.execute("""INSERT INTO invoices(name,digest,sample,original,text,extracted,data,
-                evidence,scans,vendor_key,number_key,extractor) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                evidence,scans,vendor_key,number_key,extractor,local_fallback) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (name, digest, sample, raw, text, values, values, json.dumps(evidence),
-                 json.dumps(scans), *identity(data), extractor))
+                 json.dumps(scans), *identity(data), extractor, fallback))
             invoice_id = cursor.lastrowid
             conn.executemany("INSERT INTO pages VALUES(?,?,?)",
                              [(invoice_id, i, image) for i, image in enumerate(pages, 1)])
@@ -98,7 +111,7 @@ def create_app(database=None):
 
     def get_row(invoice_id):
         row = db().execute("""SELECT id,name,sample,text,extracted,data,evidence,scans,vendor_key,number_key,
-                            approved,version,created,extractor FROM invoices WHERE id=?""", (invoice_id,)).fetchone()
+                            approved,version,created,extractor,local_fallback FROM invoices WHERE id=?""", (invoice_id,)).fetchone()
         if row is None:
             abort(404)
         return row
@@ -121,7 +134,8 @@ def create_app(database=None):
         return dict(id=invoice_id, name=row["name"], data=data, original=json.loads(row["extracted"]),
                     evidence=json.loads(row["evidence"]), scanned=json.loads(row["scans"]),
                     pages=pages, text=row["text"], sample=bool(row["sample"]), approved=bool(row["approved"]),
-                    issues=review(row, data), version=row["version"], extractor=row["extractor"])
+                    issues=review(row, data), version=row["version"], extractor=row["extractor"],
+                    local_fallback=bool(row["local_fallback"]))
 
     @app.context_processor
     def latest_invoices():
@@ -148,7 +162,7 @@ def create_app(database=None):
     @app.get("/")
     def home():
         row = db().execute("SELECT id FROM invoices ORDER BY sample ASC,id DESC LIMIT 1").fetchone()
-        invoice_id = row["id"] if row else insert(SAMPLE.read_bytes(), SAMPLE.name, True)[0]
+        invoice_id = row["id"] if row else insert(SAMPLE.read_bytes(), SAMPLE.name, sample=True, provider="local")[0]
         return render_template("desk.html", invoice=detail(invoice_id), section="desk")
 
     @app.get("/invoice/<int:invoice_id>")
@@ -171,13 +185,11 @@ def create_app(database=None):
         raw = file.read(10 * 1024 * 1024 + 1)
         if len(raw) > 10 * 1024 * 1024:
             raise RequestEntityTooLarge()
-        provider = request.form.get("extractor", "local")
-        if provider not in ("local", "gemini"):
-            return jsonify(error="Choose local or Gemini extraction."), 400
+        provider = request.form.get("extractor", "auto")
+        if provider not in ("auto", "local", "gemini"):
+            return jsonify(error="Choose automatic, local or Gemini extraction."), 400
         try:
             invoice_id, exists = insert(raw, secure_filename(file.filename)[:160] or "invoice", provider=provider)
-        except gemini.GeminiError as exc:
-            return jsonify(error=str(exc)), exc.status
         except DocumentError as exc:
             return jsonify(error=str(exc)), 422
         return jsonify(url=url_for("desk", invoice_id=invoice_id), existing=exists)

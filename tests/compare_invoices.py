@@ -66,6 +66,8 @@ def main():
                     sys.exit("Stopped after provider error. Remaining fixtures were not scored.")
                 continue
             record = client.get(response.json["url"] + "/export").json
+            if record["local_fallback"]:
+                sys.exit(f"{filename}: Gemini failed; local fallback succeeded. This invoice was not scored for Gemini.")
             assert record["extractor"] == (gemini.MODEL if provider == "gemini" else "local")
             expected = dict(BASE, vendor=vendor, number=number)
             expected.update(changes)

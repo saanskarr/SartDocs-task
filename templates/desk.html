@@ -28,7 +28,7 @@
   </div>
   <div class="detail-body">
     {% if invoice.issues.duplicate %}<p class="exception">{{ icon('flag',15) }}{{ invoice.issues.duplicate }}</p>{% endif %}
-    {% if invoice.extractor != "local" %}<p class="ocr">Read by {{ invoice.extractor }}. Compare the values with the source.</p>{% elif invoice.scanned %}<p class="ocr">OCR on page {{ invoice.scanned|join(', ') }}. Check characters against the scan.</p>{% endif %}
+    {% if invoice.local_fallback %}<p class="ocr">Gemini was unavailable. Read locally{% if invoice.scanned %} with OCR on page {{ invoice.scanned|join(', ') }}{% endif %}.</p>{% elif invoice.extractor != "local" %}<p class="ocr">Read by {{ invoice.extractor }}. Compare the values with the source.</p>{% elif invoice.scanned %}<p class="ocr">OCR on page {{ invoice.scanned|join(', ') }}. Check characters against the scan.</p>{% endif %}
     {% macro field(k) %}
       <div class="field-row {% if k in invoice.issues %}flagged{% endif %} {% if k=='total' %}total-row{% endif %}">
         <button type="button" class="field" data-field="{{ k }}" aria-expanded="false" aria-controls="field-editor" {% if k in invoice.issues %}aria-describedby="issue-{{ k }}"{% endif %}>

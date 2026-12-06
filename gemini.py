@@ -2,8 +2,9 @@
 import base64
 import json
 import os
+from http.client import HTTPException
 from pathlib import Path
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from extraction import FIELDS, ITEM_FIELDS, parse_date
@@ -27,6 +28,8 @@ def api_key():
         return KEY_FILE.read_text().strip()
     except FileNotFoundError:
         return ""
+    except (OSError, UnicodeError) as exc:
+        raise GeminiError("The Gemini key file could not be read.") from exc
 
 
 def string_fields(keys):
@@ -98,6 +101,6 @@ def extract_invoice(raw):
         if exc.code in (400, 401, 403):
             raise GeminiError("Gemini rejected the request. Check the server key, model access and API project.") from exc
         raise GeminiError(f"Gemini returned HTTP {exc.code}. Retry later or use local extraction.") from exc
-    except (OSError, URLError, ValueError) as exc:
+    except (OSError, HTTPException, ValueError) as exc:
         raise GeminiError("Could not read a response from Gemini. Retry or use local extraction.") from exc
     return parse_result(reply)

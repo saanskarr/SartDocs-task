@@ -60,7 +60,7 @@ python tests/compare_invoices.py gemini
 
 The comparison checks each header field, each item in source order, and the set of review flags. Equivalent decimal representations count as a match. Dates with ambiguous order must retain their printed form. The local baseline matched seven of eight invoices. Its miss was the single wrapped row on the Harbour receipt.
 
-Four offline integration tests use simulated Gemini responses to cover opt-in, original PDF and JPEG transmission, malformed and quota responses, preserving reviewed records, and keeping the ambiguous date flagged. These tests do not measure the model's extraction accuracy.
+Offline integration tests check the Gemini-first upload path, local-only mode, and automatic local extraction after a missing key, timeout, quota error or malformed response. They cover PDF text, OCR for both scan formats, duplicate detection and reopening corrected or approved records. These tests do not measure the model's extraction accuracy.
 
 ### Live API run, 6 December 2026
 
@@ -78,3 +78,9 @@ SmartDocs uploaded all eight fictional source files through its normal upload ha
 | harbour-receipt.pdf | Joined the wrapped description to its row and extracted two units at USD 57.50 each, totalling USD 115.00. Local extraction missed this row. |
 
 The score covers the eight header values, every line item's description and numbers, and the set of review flags for each invoice. Evidence excerpts were outside the scoring criteria. This was one live run on synthetic examples, including repeat copies of two invoices.
+
+### Default extraction and fallback
+
+An upload of the Harbour receipt with no extractor field used the live Gemini API and returned one line item totalling USD 115.00. The exported extractor was `gemini-3.1-flash-lite` and `local_fallback` was false.
+
+Separate tests simulated a missing key, HTTP 429, a timeout and an incomplete response. Each valid upload completed locally. Both Westbrook scans recovered WP-231 through OCR, and the second copy triggered the duplicate check. The desktop and mobile browser suite used an unavailable Gemini key to exercise the same fallback through the upload form.
