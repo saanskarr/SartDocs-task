@@ -50,7 +50,7 @@ def preview(image):
     return out.getvalue()
 
 
-def read_document(data):
+def read_document(data, use_ocr=True):
     pages, images, scanned = [], [], []
     try:
         if data.startswith(b"%PDF-"):
@@ -66,13 +66,14 @@ def read_document(data):
                     if len(re.sub(r"\s", "", text)) < 55 or (
                         page.get_images() and not re.search(r"\d[.,]\d{2}\b", text)
                     ):
-                        text = ocr(image)
+                        if use_ocr:
+                            text = ocr(image)
                         scanned.append(page.number + 1)
                     pages.append(text)
                     images.append(preview(image))
         else:
             image = read_image(data)
-            pages.append(ocr(image))
+            pages.append(ocr(image) if use_ocr else "")
             images.append(preview(image))
             scanned.append(1)
     except DocumentError:

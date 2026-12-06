@@ -48,3 +48,16 @@ node tests/browser.cjs
 ```
 
 The suite uses python3 by default. Set PYTHON to choose another interpreter or CHROMIUM_PATH to use an existing Chrome executable.
+
+## Gemini comparison
+
+Run the following commands from the project root. Each uses a fresh database with the same eight committed source files, in the same order. The Gemini run sends those files to Google. It requires a server key configured as described in QUESTIONS_AND_ASSUMPTIONS.md.
+
+```sh
+python tests/compare_invoices.py local
+python tests/compare_invoices.py gemini
+```
+
+The comparison checks each header field, each item in source order, and the set of review flags. Equivalent decimal representations count as a match. Dates with ambiguous order must retain their printed form. The local baseline matched seven of eight invoices. Its miss was the single wrapped row on the Harbour receipt.
+
+Four offline integration tests use simulated Gemini responses to cover opt-in, original PDF and JPEG transmission, malformed and quota responses, preserving reviewed records, and keeping the ambiguous date flagged. These tests do not measure the model's extraction accuracy.

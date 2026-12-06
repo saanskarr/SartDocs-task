@@ -28,7 +28,7 @@
   </div>
   <div class="detail-body">
     {% if invoice.issues.duplicate %}<p class="exception">{{ icon('flag',15) }}{{ invoice.issues.duplicate }}</p>{% endif %}
-    {% if invoice.scanned %}<p class="ocr">OCR on page {{ invoice.scanned|join(', ') }}. Check characters against the scan.</p>{% endif %}
+    {% if invoice.extractor != "local" %}<p class="ocr">Read by {{ invoice.extractor }}. Compare the values with the source.</p>{% elif invoice.scanned %}<p class="ocr">OCR on page {{ invoice.scanned|join(', ') }}. Check characters against the scan.</p>{% endif %}
     {% macro field(k) %}
       <div class="field-row {% if k in invoice.issues %}flagged{% endif %} {% if k=='total' %}total-row{% endif %}">
         <button type="button" class="field" data-field="{{ k }}" aria-expanded="false" aria-controls="field-editor" {% if k in invoice.issues %}aria-describedby="issue-{{ k }}"{% endif %}>
@@ -45,14 +45,14 @@
 <div id="pane-items" class="pane" hidden><div class="group-title"><h3>Line items</h3>{% if not invoice.approved %}<button class="plain" id="edit-items">{{ icon('edit',14) }}Edit items</button>{% endif %}</div>
 {% if invoice.issues['items'] %}<p class="error">{{ invoice.issues['items'] }}</p>{% endif %}
 <div class="table-scroll"><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>{% for row in invoice.data['items'] %}<tr><td>{{ row.description }}</td><td>{{ row.quantity }}</td><td>{{ row.rate }}</td><td>{{ row.amount }}</td></tr>{% endfor %}</tbody></table></div></div>
-<div id="pane-text" class="pane" hidden><div class="group-title"><h3>Extracted source text</h3></div><pre>{{ invoice.text or 'No readable text found.' }}</pre></div>
+<div id="pane-text" class="pane" hidden><div class="group-title"><h3>Extracted source text</h3></div><pre>{{ invoice.text or 'No selectable or locally transcribed text. See the original page.' }}</pre></div>
 </div><div class="panel-actions"><a class="secondary" href="/invoice/{{ invoice.id }}/export">{{ icon('download',16) }}Export JSON</a>
 <button class="primary" data-dialog="approve-dialog" {% if invoice.issues or invoice.approved %}disabled{% endif %}>{{ icon('check',16) }}{{ 'Approved' if invoice.approved else 'Approve invoice' }}</button></div></section>
 </div>
 <section id="field-editor" class="inline-editor" hidden aria-labelledby="field-title">
   <form id="field-form">
     <label class="input-label"><strong id="field-title">Value</strong><input id="field-value" maxlength="500" {% if invoice.approved %}readonly{% endif %}></label>
-    <p class="evidence-label">Text on invoice</p><blockquote id="field-source"></blockquote>
+    <p class="evidence-label">{{ "Gemini transcription" if invoice.extractor != "local" else "Text on invoice" }}</p><blockquote id="field-source"></blockquote>
     <div class="edit-actions"><button class="secondary" id="cancel-field" type="button">Close</button>{% if not invoice.approved %}<button class="primary">Save field</button>{% endif %}</div>
   </form>
 </section>
