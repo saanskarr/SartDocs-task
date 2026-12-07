@@ -210,5 +210,3 @@ blockquote { margin:0; padding:8px 12px; border-left:3px solid var(--faint); bac
   .adjustment-row { grid-template-columns: 1fr 1fr; }
   .adjustment-row .input-label:first-child { grid-column: 1 / -1; }
 }
-
-.draft-hint { display: block; padding: 5px 13px; color: var(--muted); background: var(--bg) }

@@ -73,9 +73,6 @@ def create_app(database=None):
                 version INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE(sample,digest)
             );
-            -- Keep issued URLs unique even after their drafts are removed.
-            CREATE TABLE IF NOT EXISTS invoice_ids (id INTEGER PRIMARY KEY);
-            INSERT OR IGNORE INTO invoice_ids SELECT id FROM invoices;
             CREATE TABLE IF NOT EXISTS pages (invoice INTEGER, page INTEGER, image BLOB, PRIMARY KEY(invoice,page));
             CREATE UNIQUE INDEX IF NOT EXISTS one_approved_invoice
                 ON invoices(sample,vendor_key,number_key) WHERE approved=1 AND vendor_key!='' AND number_key!='';
@@ -144,11 +141,11 @@ def create_app(database=None):
                              number_key=?,version=version+1 WHERE id=?""",
                              (json.dumps(data), json.dumps(merged), json.dumps(evidence), extractor, *identity(merged), found["id"]))
                 return found["id"], False
-            invoice_id = conn.execute("INSERT INTO invoice_ids DEFAULT VALUES").lastrowid
-            conn.execute("""INSERT INTO invoices(id,name,digest,sample,original,text,extracted,data,
-                evidence,scans,vendor_key,number_key,extractor,local_fallback) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (invoice_id, name, digest, sample, raw, text, values, values, json.dumps(evidence),
+            cursor = conn.execute("""INSERT INTO invoices(name,digest,sample,original,text,extracted,data,
+                evidence,scans,vendor_key,number_key,extractor,local_fallback) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (name, digest, sample, raw, text, values, values, json.dumps(evidence),
                  json.dumps(scans), *identity(data), extractor, fallback))
+            invoice_id = cursor.lastrowid
             conn.executemany("INSERT INTO pages VALUES(?,?,?)",
                              [(invoice_id, i, image) for i, image in enumerate(pages, 1)])
         return invoice_id, False
@@ -304,7 +301,7 @@ def create_app(database=None):
 
     @app.post("/invoice/<int:invoice_id>/<action>")
     def update(invoice_id, action):
-        if action not in ("remove", "save", "approve", "bank-details", "adjustments"):
+        if action not in ("save", "approve", "bank-details", "adjustments"):
             abort(404)
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
@@ -314,12 +311,6 @@ def create_app(database=None):
             row = get_row(invoice_id)
             if row["approved"] or row["version"] != payload.get("version"):
                 return jsonify(error="This record has changed. Reload the page to see the saved review."), 409
-            if action == "remove":
-                if row["sample"]:
-                    return jsonify(error="The built-in sample is kept for preview."), 409
-                conn.execute("DELETE FROM pages WHERE invoice=?", (invoice_id,))
-                conn.execute("DELETE FROM invoices WHERE id=?", (invoice_id,))
-                return jsonify(url=url_for("register"))
             data = json.loads(row["data"])
             if action == "adjustments":
                 entries = payload.get("entries")
