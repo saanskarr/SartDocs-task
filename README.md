@@ -27,7 +27,7 @@ A clerk can save an incomplete draft. Before approval, I expect them to confirm 
 
 SmartDocs is a small Python app built with Flask and SQLite. Upload a PDF, JPG, or PNG and the original appears beside the supplier, invoice number, dates, currency, line items, and totals. Gemini reads new uploads by default. If the API fails, the app falls back to a local reader using PyMuPDF and Tesseract and flags the result for human review. You can also choose local extraction yourself.
 
-A clerk can correct a field, enter a printed charge or credit, and export the review as a PDF. To try the duplicate check, upload the Elm invoice and its reprint from the samples folder, approve either copy, then open the other. The public demo has a shared register that can reset when the free host restarts. [Open the live app](https://invoice-review-5s13.onrender.com/) · [Sample invoices](samples/)
+A clerk can correct a field, enter a printed charge or credit, and export the review as a PDF. To try the duplicate check, upload an invoice and its reprint from the samples folder, approve either copy, then open the other. The public demo has a shared register that can reset when the free host restarts. [Open the live app](https://invoice-review-5s13.onrender.com/) · [Sample invoices](samples/)
 
 To run it locally, install Python 3.12 and Tesseract with English language data. On macOS you can install Tesseract with `brew install tesseract`. Then run:
 
@@ -44,23 +44,17 @@ Open [SmartDocs on localhost](http://127.0.0.1:5050/). For Gemini extraction, se
 
 ## How I checked it works
 
-I compared the extracted values against eight fictional invoices, including a low-contrast scan, an image-only PDF, and a receipt with a description split across lines. Three cases explain why I kept the original page beside the fields:
+While testing, I compared the extracted fields with the originals on eight sample invoices, including scans and image-only PDFs. The local reader missed a line item when its description wrapped onto a second line. I entered the row by hand and checked that the warning cleared. I also found that my first total check missed printed discounts, so I updated the calculation to account for them.
 
-| Invoice | What I checked |
-| --- | --- |
-| Harbour Works receipt | The local reader missed the wrapped line item. Gemini recovered two units at $57.50 each. Entering the missing row by hand also cleared the local review flag. |
-| Cedar Repairs invoice | The supplier printed 765.00, but 630.00 plus 126.00 comes to 756.00. The app kept the printed figure and flagged the difference. |
-| Elm invoice and reprint | I tested two clerks approving different copies at the same time. Across 30 trials, exactly one approval was saved each time. |
-
-I also checked a Northstar invoice where a $526 discount explained the difference between the subtotal and the amount due. That case caught a limitation in my original arithmetic check. The automated suite passes with `python -m unittest discover -s tests -v`. The log records the expected values, extraction misses, and which checks used the live Gemini API. [Verification log](VERIFICATION.md)
+I tested what happens when two clerks approve different copies of the same invoice at the same time. Across 30 attempts, only one approval went through each time. You can run the automated checks with `python -m unittest discover -s tests -v`. [Verification log](VERIFICATION.md)
 
 ## How I used AI tools
 
-I used Codex for suggestions while building the app and to help write and revise code, including snippets for reading invoices, checking totals, and testing duplicate approvals. It also helped me build the test fixtures and debug cases like the Northstar discount. I checked the results against the source invoices. Gemini has a separate role in the finished app: it reads the uploaded document and returns structured fields for the clerk to review.
+I used Codex for suggestions while building the app and to help write and revise code, including snippets for reading invoices, checking totals, and testing duplicate approvals. It also helped me create sample invoices for testing. I checked the results against the source invoices. Gemini has a separate role in the finished app: it reads the uploaded document and returns structured fields for the clerk to review.
 
 ## What I'd do next with more time
 
-I’d improve the local extractor first. The Harbour receipt is a good place to start because I know exactly which row it lost. I’d ask the council for redacted examples of its common supplier layouts and use those to test wrapped descriptions and tables that continue onto a second page.
+I’d improve the local extractor first. I’d start with descriptions that wrap onto a second line, since I saw the reader skip a whole item that way. I’d ask the council for redacted examples of its common supplier layouts and use those to test wrapped descriptions and tables that continue onto a second page.
 
 After that, I’d like to automate the payment step. I’d explore Razorpay or PayPal in a sandbox once I know which payment methods the council actually uses and who can release funds. My first test would be a payment request that times out: the clerk should be able to find out what happened without accidentally paying the supplier twice.
 
