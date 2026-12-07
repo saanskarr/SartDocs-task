@@ -8,19 +8,12 @@ I wanted a clerk to be able to open an invoice, see what the software read, and 
 
 ## Questions I asked (and the answers), and questions I'd still ask
 
-I sent the team two questions on 6 December. I’m still waiting for their answers.
+I asked the team two questions on 6 December. I’m still waiting for a reply.
 
-1. Do you want the details of approved invoices? I’d like to know which fields the accounts team needs once a clerk has finished the review.
-2. If an invoice contains bank details, are you comfortable sending the document to an AI service, or should I read it locally using Python?
+1. Do you need the approved invoice details?
+2. If an invoice includes bank details, can I use AI to read it, or should I use Python to extract the details locally?
 
-Before connecting this to a payment system, I’d also ask:
-
-- Could you walk me through the invoice that was paid twice? Knowing whether it was a reprint, a second upload, or an invoice already in the finance system would tell me where the duplicate check belongs.
-- After a clerk approves an invoice, who picks it up? Does a second person have to release the payment, and does that depend on the amount?
-- If a supplier prints new bank details on an invoice, who verifies them and updates the supplier record?
-- If a payment is submitted and the bank takes a while to respond, how does the team check whether it went through before trying again? Who matches the eventual payment reference to the invoice?
-
-I'd also ask for a few redacted invoices that gave clerks trouble. How do they confirm an ambiguous date or a missing due date? Do handwritten bills or batches of invoices arrive in a single file? For a council rollout, I'd want to know how many invoices arrive on a busy day, who can reopen a review, and how long the council needs to keep the original and its edit history.
+One thing I’d ask next: once the clerk approves an invoice, who releases the payment?
 
 ## Assumptions I made
 
