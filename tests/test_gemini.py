@@ -81,6 +81,20 @@ class GeminiIntegrationTest(unittest.TestCase):
             self.assertTrue(self.upload().json["existing"])
             self.assertEqual(api.call_count, 2)
 
+    def test_unavailable_primary_records_the_responding_model(self):
+        result = {"candidates": [{"finishReason": "STOP", "content": {
+            "parts": [{"text": json.dumps(self.prediction)}]}}]}
+        unavailable = HTTPError(gemini.URL, 503, "unavailable", {}, None)
+        with patch("gemini.urlopen", side_effect=[unavailable, io.BytesIO(json.dumps(result).encode())]) as api:
+            record = self.exported(self.upload("gemini"))
+        self.assertIn(gemini.FALLBACK_MODEL, api.call_args.args[0].full_url)
+        self.assertEqual(record["extractor"], gemini.FALLBACK_MODEL)
+        self.assertFalse(record["local_fallback"])
+
+    def test_explicit_gemini_reports_an_outage(self):
+        with patch("gemini.urlopen", side_effect=HTTPError(gemini.URL, 503, "unavailable", {}, None)):
+            self.assertEqual(self.upload("gemini").status_code, 503)
+
     def test_missing_key_and_timeout_fall_back_to_local(self):
         with patch("gemini.api_key", return_value=""), patch("gemini.urlopen") as api:
             self.assertTrue(self.exported(self.upload())["local_fallback"])

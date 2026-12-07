@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 from extraction import FIELDS, ITEM_FIELDS, parse_date
 
 MODEL = "gemini-3.1-flash-lite"
+FALLBACK_MODEL = "gemini-3.6-flash"
 URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
 KEY_FILE = Path(__file__).resolve().parent / "instance" / "gemini.key"
 
@@ -48,6 +49,7 @@ Copy the issue and due dates exactly as printed, keeping ambiguous dates as writ
 Identify the currency of the invoice total. Return its uppercase ISO 4217 code in currency
 and quote the printed currency name, code or amount with its symbol in evidence.currency.
 For example, ₹, INR or "Indian rupees" means INR; € or "euros" means EUR.
+When both supplier and customer have US addresses, dollar amounts support USD unless another currency is specified.
 If the payable currency is unclear (such as "$" or "Rs." alone), leave currency empty.
 For monetary values use plain decimal strings with two places, and for quantity use a decimal string.
 If a discount is deducted from the printed subtotal, return its printed monetary amount as a positive decimal in discount. Otherwise omit discount. Copy printed totals even when incorrect. Do not infer missing dates, taxes, prices or totals.
@@ -99,13 +101,27 @@ def extract_invoice(raw):
         ]}],
         "generationConfig": {"responseMimeType": "application/json", "responseSchema": SCHEMA},
     }
-    req = Request(URL, data=json.dumps(payload).encode(),
+    encoded = json.dumps(payload).encode()
+    for model in (MODEL, FALLBACK_MODEL):
+        try:
+            data, evidence = request_invoice(model, encoded, key)
+            return data, evidence, model
+        except GeminiError as exc:
+            if model == FALLBACK_MODEL or exc.status != 503:
+                raise
+
+
+def request_invoice(model, encoded, key):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    req = Request(url, data=encoded,
                   headers={"Content-Type": "application/json", "x-goog-api-key": key})
     try:
-        with urlopen(req, timeout=75) as response:
+        with urlopen(req, timeout=100 if model == FALLBACK_MODEL else 55) as response:
             reply = json.load(response)
     except HTTPError as exc:
         exc.close()
+        if exc.code == 503:
+            raise GeminiError(f"{model} is temporarily unavailable (HTTP 503).", 503) from exc
         if exc.code == 429:
             raise GeminiError("Gemini quota or rate limit reached. Retry later or use local extraction.", 429) from exc
         if exc.code in (400, 401, 403):

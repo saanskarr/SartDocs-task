@@ -108,9 +108,10 @@ def create_app(database=None):
         fallback = False
         if provider != "local":
             try:
-                data, evidence = gemini.extract_invoice(raw)
-                extractor = gemini.MODEL
+                data, evidence, extractor = gemini.extract_invoice(raw)
             except gemini.GeminiError as exc:
+                if provider == "gemini":
+                    raise
                 g.gemini_fallback_reason = str(exc)
                 fallback = True
                 if scans:
@@ -241,6 +242,8 @@ def create_app(database=None):
             return jsonify(error="Choose automatic, local or Gemini extraction."), 400
         try:
             invoice_id, exists = insert(raw, secure_filename(file.filename)[:160] or "invoice", provider=provider)
+        except gemini.GeminiError as exc:
+            return jsonify(error=str(exc)), exc.status
         except DocumentError as exc:
             return jsonify(error=str(exc)), 422
         result = dict(url=url_for("desk", invoice_id=invoice_id), existing=exists, approved=bool(get_row(invoice_id)["approved"]))

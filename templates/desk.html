@@ -37,6 +37,8 @@
       {% if invoice.local_fallback %}Gemini was unavailable. Read locally{% elif invoice.sample %}This sample was read locally{% else %}Read locally without Gemini{% endif %}{% if invoice.scanned %} with OCR on page {{ invoice.scanned|join(', ') }}{% endif %}.
       {% if not invoice.approved %}Check each field, line item and total against the original before approving.{% endif %}
     </p>
+    {% elif invoice.extractor != "local" %}
+    <p>Extracted by Gemini · {{ invoice.extractor }}</p>
     {% endif %}
     {% macro field(k) %}
       <div class="field-row {% if k in invoice.issues %}flagged{% endif %} {% if k=='total' %}total-row{% endif %}">
