@@ -25,7 +25,7 @@ The seven test methods use temporary SQLite databases. Expected values are writt
 
 The first extraction pass missed both dates in the side-by-side address and date columns. Inspecting the source text showed the address at the start of each affected line. The parser now recognizes the date label within those lines. The wrapped receipt row remains a known extraction miss.
 
-A desktop Chromium run exercised upload, field evidence, line items, approval, reprint detection and reopening the register. A separate 390-pixel-wide browser check saved a field correction and confirmed that approval checks reran. The short screen recording is in demo.mp4.
+A desktop Chromium run exercised upload, field evidence, line items, approval, reprint detection and reopening the register. A separate 390-pixel-wide browser check saved a field correction and confirmed that approval checks reran. The [README](README.md#demo-watch-the-walkthrough-on-google-drive) links to the walkthrough.
 
 These examples check specific behaviours. They do not establish an accuracy rate across council suppliers.
 

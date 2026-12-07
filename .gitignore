@@ -6,3 +6,4 @@ instance/
 
 .hallmark/
 node_modules/
+/demo.mp4
