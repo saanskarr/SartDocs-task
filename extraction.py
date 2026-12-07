@@ -193,16 +193,25 @@ def extract(text, raw=None, scanned=()):
     for line in lines:
         if line == evidence.get("number"):
             continue
-        for code in re.findall(r"\b(?:GBP|USD|EUR|AUD|CAD|INR)\b", line, re.I):
+        for code in re.findall(r"\b(?:GBP|USD|EUR|AUD|CAD|INR|NZD|SGD|HKD|TWD|MXN|BBD|BMD|BSD|BZD|FJD|GYD|JMD|KYD|LRD|NAD|SBD|SRD|TTD|XCD)\b", line, re.I):
             currency_lines.setdefault(code.upper(), line)
         for pattern, code in ((r"₹|\bIndian rupees?\b", "INR"), (r"€|\beuros?\b", "EUR"), ("£", "GBP")):
             if re.search(pattern, line, re.I):
                 currency_lines.setdefault(code, line)
     if len(currency_lines) == 1:
         data["currency"], evidence["currency"] = next(iter(currency_lines.items()))
+    elif not currency_lines and (dollars := re.search(r"\$\s*\d[\d,.]*", text)):
+        # A bare dollar sign is ambiguous. Require US addresses for both parties.
+        parties = re.split(r"(?im)^\s*bill to\s*:?\s*$", text, maxsplit=1)
+        us_address = r",\s*(?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\s+\d{5}\b"
+        if len(parties) == 2 and all(re.search(us_address, block) for block in parties):
+            data["currency"] = "USD"
+            evidence["currency"] = " / ".join([dollars[0],
+                                               *(re.search(us_address, block)[0].lstrip(", ") for block in parties)])
     items = []
     for line in lines:
-        row = re.fullmatch(r"(.+?)\s+(\d+(?:\.\d+)?)\s+(" + AMOUNT + r")\s+(" + AMOUNT + ")", line)
+        row = re.fullmatch(r"(.+?)\s+(\d+(?:\.\d+)?)(?:\s+(?:hrs?|hours?))?\s+("
+                           + AMOUNT + r")(?:/(?:hr|hour))?\s+(" + AMOUNT + ")", line, re.I)
         if row:
             desc, qty, rate, amount = row.groups()
             items.append(dict(description=desc, quantity=qty, rate=clean_money(rate), amount=clean_money(amount)))

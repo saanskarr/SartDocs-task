@@ -64,6 +64,15 @@ class ReviewTest(unittest.TestCase):
             row = self.upload("catering.pdf", doc.tobytes())
         self.assertEqual(row["data"]["vendor"], "Saffron & Sage Catering LLC")
 
+    def test_hourly_service_and_dollar_currency(self):
+        from extraction import extract
+        text = "Seattle, WA 98101\nBILL TO\nSeattle, WA 98104\nService staff  8 hrs  $45.00/hr  $360.00"
+        data, _ = extract(text)
+        self.assertEqual(data["items"], [dict(description="Service staff", quantity="8", rate="45.00", amount="360.00")])
+        self.assertEqual(data["currency"], "USD")
+        self.assertEqual(extract(text.replace("Seattle, WA 98104", ""))[0]["currency"], "")
+        self.assertEqual(extract(text + "\nTotal in CAD")[0]["currency"], "CAD")
+
     def test_latest_invoices_only_lists_approved_records(self):
         elm = self.upload("elm-office.pdf")
         self.assertNotIn("Latest invoices", self.client.get("/register").get_data(as_text=True))

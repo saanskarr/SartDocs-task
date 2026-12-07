@@ -110,7 +110,8 @@ def create_app(database=None):
             try:
                 data, evidence = gemini.extract_invoice(raw)
                 extractor = gemini.MODEL
-            except gemini.GeminiError:
+            except gemini.GeminiError as exc:
+                g.gemini_fallback_reason = str(exc)
                 fallback = True
                 if scans:
                     text, pages, scans = read_document(raw, use_ocr=True)
@@ -242,7 +243,10 @@ def create_app(database=None):
             invoice_id, exists = insert(raw, secure_filename(file.filename)[:160] or "invoice", provider=provider)
         except DocumentError as exc:
             return jsonify(error=str(exc)), 422
-        return jsonify(url=url_for("desk", invoice_id=invoice_id), existing=exists, approved=bool(get_row(invoice_id)["approved"]))
+        result = dict(url=url_for("desk", invoice_id=invoice_id), existing=exists, approved=bool(get_row(invoice_id)["approved"]))
+        if g.get("gemini_fallback_reason"):
+            result["fallback_reason"] = g.gemini_fallback_reason
+        return jsonify(result)
 
     @app.errorhandler(413)
     def too_large(_):

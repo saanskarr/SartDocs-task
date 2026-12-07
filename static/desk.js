@@ -48,6 +48,7 @@ $("#upload-form").addEventListener("submit", async event => {
     const result = await response.json();
     if (!response.ok) throw Error(result.error);
     if (result.existing && result.approved) sessionStorage.setItem("smartdocs-message", "This invoice is already approved. Opened the approved record.");
+    else if (result.fallback_reason) sessionStorage.setItem("smartdocs-message", result.fallback_reason);
     location.assign(result.url);
   } catch (error) {
     message.textContent = error.message || "Upload failed. Please try again.";
