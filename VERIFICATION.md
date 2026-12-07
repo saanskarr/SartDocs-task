@@ -51,7 +51,7 @@ The suite uses python3 by default. Set PYTHON to choose another interpreter or C
 
 ## Gemini comparison
 
-Run the following commands from the project root. Each uses a fresh database with the same eight committed source files, in the same order. The Gemini run sends those files to Google. It requires a server key configured as described in QUESTIONS_AND_ASSUMPTIONS.md.
+Run the following commands from the project root. Each uses a fresh database with the same eight committed source files, in the same order. The Gemini run sends those files to Google. It requires a server key configured as described in the [README setup instructions](README.md#what-i-built-and-how-to-run-it).
 
 ```sh
 python tests/compare_invoices.py local

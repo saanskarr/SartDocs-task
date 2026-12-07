@@ -20,11 +20,15 @@ Before connecting this to a payment system, I’d also ask:
 - If a supplier prints new bank details on an invoice, who verifies them and updates the supplier record?
 - If a payment is submitted and the bank takes a while to respond, how does the team check whether it went through before trying again? Who matches the eventual payment reference to the invoice?
 
+I'd also ask for a few redacted invoices that gave clerks trouble. How do they confirm an ambiguous date or a missing due date? Do handwritten bills or batches of invoices arrive in a single file? For a council rollout, I'd want to know how many invoices arrive on a busy day, who can reopen a review, and how long the council needs to keep the original and its edit history.
+
 ## Assumptions I made
 
 I treated approval as the clerk saying, “I’ve checked this invoice.” Paying the supplier is a separate step. Bank details are optional and entered by hand. Gemini still receives the whole document when you use AI extraction, so I’d use fictional invoices in the public demo and agree on data handling with the council before processing real ones.
 
-I assumed one printed, English-language invoice per upload and amounts with up to two decimal places. For duplicates, I used the supplier name and invoice number together. Two suppliers can both issue invoice 118. Two copies of invoice 118 from the same supplier can sit in the register, but only one can be approved. The check only knows about records saved in SmartDocs. [Full questions and assumptions](QUESTIONS_AND_ASSUMPTIONS.md)
+I assumed one printed, English-language invoice per upload and amounts with up to two decimal places. For duplicates, I used the supplier name and invoice number together. Two suppliers can both issue invoice 118. Two copies of invoice 118 from the same supplier can sit in the register, but only one can be approved. The check only knows about records saved in SmartDocs.
+
+A clerk can save an incomplete draft. Before approval, I expect them to confirm the supplier, reference, dates, currency, items and amounts against the original. The prototype accepts files up to 10 MB and PDFs up to eight pages. It assumes one tax total per invoice. I built it for a trusted clerk using a shared register. It stores the source and reviewed values in SQLite, locks approved records, and has no automatic deletion schedule.
 
 ## What I built and how to run it
 
