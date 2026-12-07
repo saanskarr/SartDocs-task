@@ -55,6 +55,15 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(self.upload("elm-office.pdf")["review_status"], "Approved")
         self.assertNotIn("Needs human review", self.client.get("/register").get_data(as_text=True))
 
+    def test_supplier_beside_invoice_title_precedes_tagline(self):
+        with pymupdf.open() as doc:
+            page = doc.new_page()
+            page.insert_text((50, 60), "Saffron & Sage Catering LLC")
+            page.insert_text((400, 60), "INVOICE")
+            page.insert_text((50, 80), "COMMERCIAL CATERING & EVENT SERVICES")
+            row = self.upload("catering.pdf", doc.tobytes())
+        self.assertEqual(row["data"]["vendor"], "Saffron & Sage Catering LLC")
+
     def test_latest_invoices_only_lists_approved_records(self):
         elm = self.upload("elm-office.pdf")
         self.assertNotIn("Latest invoices", self.client.get("/register").get_data(as_text=True))

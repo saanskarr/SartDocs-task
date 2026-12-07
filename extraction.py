@@ -184,8 +184,10 @@ def extract(text, raw=None, scanned=()):
             break
     if not data["vendor"]:
         for line in lines[:8]:
-            if re.fullmatch(r"[\w '&.,-]+(?:Ltd\.?|Limited|LLC|Inc\.?|Supplies|Services|Co\.)", line, re.I):
-                data["vendor"], evidence["vendor"] = line, line
+            # The PDF reader can place the invoice title alongside the supplier.
+            name = re.sub(r"\s{2,}(?:tax\s+)?invoice$", "", line, flags=re.I)
+            if re.fullmatch(r"[\w '&.,-]+(?:Ltd\.?|Limited|LLC|Inc\.?|Supplies|Services|Co\.)", name, re.I):
+                data["vendor"], evidence["vendor"] = name, line
                 break
     currency_lines = {}
     for line in lines:
