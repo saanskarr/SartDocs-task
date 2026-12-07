@@ -58,6 +58,35 @@ $("#upload-form").addEventListener("submit", async event => {
 if ($("#invoice-data")) setupDesk(JSON.parse($("#invoice-data").textContent));
 
 function setupDesk(invoice) {
+  const removeButton = $("#remove-invoice");
+  if (removeButton) {
+    async function removeDraft() {
+      removeButton.disabled = true;
+      try {
+        const response = await fetch("/invoice/" + invoice.id + "/remove", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({version: invoice.version})
+        });
+        if (response.status === 404) return location.replace("/register");
+        const result = await response.json();
+        if (!response.ok) throw Error(result.error);
+        sessionStorage.setItem("smartdocs-message", "Draft invoice removed.");
+        location.replace(result.url);
+      } catch (error) {
+        notify(error.message || "Could not remove the draft.");
+        removeButton.disabled = false;
+      }
+    }
+    removeButton.onclick = removeDraft;
+    const previous = history.state?.draft;
+    history.replaceState({draft: {id: invoice.id, version: invoice.version}}, "");
+    // A save clears this marker before its internal reload. A stale tab
+    // displays the newer review instead of discarding another clerk's edits.
+    if (performance.getEntriesByType("navigation")[0]?.type === "reload" &&
+        previous?.id === invoice.id && previous.version === invoice.version) {
+      removeDraft();
+    }
+  }
   const labels = JSON.parse($("#field-labels").textContent);
   const tabs = [...document.querySelectorAll("[data-pane]")];
   function openTab(name) {

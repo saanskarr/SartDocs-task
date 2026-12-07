@@ -10,7 +10,8 @@
 {% block body %}
 <div class="workbench">
 <section class="source" aria-label="Source document">
-  <div class="filebar"><div>{{ icon('file',16) }}<strong>{{ invoice.name }}</strong></div>{% if invoice.sample %}<span>Sample invoice</span>{% endif %}</div>
+  <div class="filebar"><div>{{ icon('file',16) }}<strong>{{ invoice.name }}</strong></div>{% if invoice.sample %}<span>Sample invoice</span>{% elif not invoice.approved %}<button type="button" class="secondary" id="remove-invoice" aria-label="Remove draft invoice">Remove</button>{% endif %}</div>
+  {% if not invoice.sample and not invoice.approved %}<small class="draft-hint">Refreshing this preview removes the unapproved invoice from the register.</small>{% endif %}
   <div class="canvas" id="canvas"><img id="source-page" src="/invoice/{{ invoice.id }}/page/1" alt="Original invoice, page 1"></div>
 <div class="viewer-controls"><div>{% if invoice.pages>1 %}<button class="icon-button" id="prev" aria-label="Previous page">{{ icon('prev',16) }}</button>{% endif %}<span id="page-count">Page 1 of {{ invoice.pages }}</span>{% if invoice.pages>1 %}<button class="icon-button" id="next" aria-label="Next page">{{ icon('next',16) }}</button>{% endif %}</div><div><button class="icon-button" id="zoom-out" aria-label="Zoom out">{{ icon('minus',16) }}</button><span id="zoom">100%</span><button class="icon-button" id="zoom-in" aria-label="Zoom in">{{ icon('plus',16) }}</button><i></i><button class="icon-button" id="expand" aria-label="Expand document">{{ icon('expand',16) }}</button></div></div>
 </section>

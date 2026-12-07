@@ -83,6 +83,19 @@ async function desktop(page, base) {
   const approved = page.locator(".ledger tr").filter({has:page.getByText("Approved", {exact:true})});
   await approved.getByRole("link", {name:"Open"}).click();
   assert.equal(page.url(), originalUrl);
+  await page.reload();
+  assert.equal(await page.locator("#remove-invoice").count(), 0);
+  assert.equal((await page.request.post(originalUrl + "/remove", {data: {version: 2}})).status(), 409);
+  for (const mode of ["button", "refresh"]) {
+    await upload(page, "missing-due-date.pdf");
+    const draft = page.url();
+    if (mode === "button") await page.getByRole("button", {name: "Remove draft invoice"}).click();
+    else await page.reload();
+    await page.waitForURL(base + "/register");
+    assert.equal((await page.request.get(draft + "/export")).status(), 404);
+    assert.equal((await page.request.get(draft + "/page/1")).status(), 404);
+  }
+  console.log("PASS draft removal by button and refresh, approved record retained");
   console.log("PASS desktop review, source confirmation, locked approval, PDF download, duplicate handling and register");
 }
 
